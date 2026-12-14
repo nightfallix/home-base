@@ -324,6 +324,40 @@ pre.code .cp{position:absolute;top:6px;right:6px;all:unset;cursor:pointer;font:6
 .stylepick button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
 .me{cursor:pointer}
 ol.md,ul.md{margin:4px 0;padding-left:22px;white-space:normal}
+
+/* ===== 1.2 ===== */
+.sw{all:unset;cursor:pointer;width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--card),0 0 0 3px var(--line)}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.swrow{display:flex;gap:12px;flex-wrap:wrap}
+.setrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.setrow:first-of-type{border-top:0}
+.setrow .l{flex:1;min-width:0}.setrow .l small{display:block;color:var(--soft)}
+#toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:10px;z-index:99;max-width:min(380px,calc(100vw - 36px))}
+.toast{display:flex;align-items:flex-start;gap:10px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:10px;padding:12px;box-shadow:0 8px 30px #0003;animation:in .2s ease}
+.toast.needs-you{border-left-color:var(--acc,#f5b800)}.toast.error{border-left-color:var(--red)}
+.toast .muted{font-size:12.5px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.toast .x{all:unset;cursor:pointer;color:var(--soft);font-size:18px;line-height:1;padding:0 2px}
+.sched{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.sched:first-child{border-top:0}
+.sched.off{opacity:.55}.sched .what{font-size:13px;margin:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.switch{position:relative;display:inline-block;width:36px;height:20px;flex:none}.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;border-radius:99px;background:var(--line);cursor:pointer;transition:.15s}
+.switch span::before{content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.15s}
+.switch input:checked+span{background:var(--green)}.switch input:checked+span::before{transform:translateX(16px)}
+.schedform{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}.schedform textarea{grid-column:1/-1}
+.gfiles{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}
+.gfile{all:unset;cursor:pointer;display:flex;gap:8px;align-items:center;font:12.5px ui-monospace,Consolas,monospace;padding:4px 6px;border-radius:6px;word-break:break-all}.gfile:hover{background:var(--sunk)}
+.gk{font:600 10.5px Inter,system-ui,sans-serif;padding:1px 6px;border-radius:99px;background:var(--sunk);color:var(--soft);flex:none}.gk.new{color:var(--green)}.gk.deleted{color:var(--red)}.gk.conflict{color:var(--red)}
+.glog{font-size:12.5px;padding:3px 0}.glog code{font-size:11.5px}
+.diff .add{color:var(--green);background:color-mix(in srgb,var(--green) 10%,transparent);display:inline-block;width:100%}.diff .del{color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent);display:inline-block;width:100%}.diff .hunk{color:var(--soft)}
+:root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#8a94a3,#6b7585)}
+.s-opus{fill:var(--s1);background:var(--s1)}.s-sonnet{fill:var(--s2);background:var(--s2)}.s-haiku{fill:var(--s3);background:var(--s3)}.s-codex{fill:var(--s4);background:var(--s4)}.s-fable{fill:var(--s5);background:var(--s5)}.s-other{fill:var(--s6);background:var(--s6)}
+.chart{width:100%;height:auto;display:block}.chart .grid{stroke:var(--line);stroke-width:1}.chart .ax{fill:var(--soft);font-size:11px}
+.chart .hit{fill:transparent;cursor:default}.chart .hit:hover{fill:color-mix(in srgb,var(--ink) 5%,transparent)}
+#insChart{position:relative}.tip{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;box-shadow:0 6px 20px #0002;pointer-events:none;min-width:140px}
+.sw2{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--ink);margin:-4px 0 10px}
+.hbar{display:grid;grid-template-columns:minmax(80px,40%) 1fr auto;gap:10px;align-items:center;font-size:13px;padding:4px 0}.hbar .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .b{height:8px;background:var(--sunk);border-radius:99px;overflow:hidden}.hbar .b i{display:block;height:100%;background:var(--s1);border-radius:99px}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}.tbl th,.tbl td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--line)}.tbl th:first-child,.tbl td:first-child{text-align:left}
 </style>
 <style>
 /* voice */
@@ -372,6 +406,8 @@ div.agentcard .h{cursor:pointer}
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M18.5 2.5v3.7h-3.7M5.5 21.5v-3.7h3.7"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
 </svg>
@@ -384,10 +420,12 @@ div.agentcard .h{cursor:pointer}
     <button data-v="projects"><svg class="i"><use href="#i-folder"/></svg>Projects</button>
     <button data-v="tasks"><svg class="i"><use href="#i-list"/></svg>Tasks</button>
     <button data-v="agents"><svg class="i"><use href="#i-bot"/></svg>Agents<span class="count" id="agentCount" hidden></span></button>
+    <button data-v="insights"><svg class="i"><use href="#i-chart"/></svg>Insights</button>
     <div class="navlabel">Settings</div>
     <button data-v="rules"><svg class="i"><use href="#i-list"/></svg>Rules &amp; skills</button>
     <button data-v="connections"><svg class="i"><use href="#i-plug"/></svg>Connections</button>
     <button data-v="versions"><svg class="i"><use href="#i-sync"/></svg>Versions<span class="count" id="updCount" hidden>new</span></button>
+    <button data-v="settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
   </nav>
   <div class="me" id="meBox" title="Click to change your name"><div class="av" id="meAv">🙂</div><div><span id="meName">You</span><small>Private · your devices only<span id="verTag"></span></small></div></div>
 </aside>
@@ -468,6 +506,7 @@ div.agentcard .h{cursor:pointer}
         <div class="card"><h3>Chats about this project</h3><div id="pChats" class="minilist"></div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+        <div class="card"><h3>Git <span class="muted" style="font-weight:500;font-size:13px">saved history of your changes</span></h3><div id="pGit"></div></div>
         <div class="card"><h3>Project tasks</h3><form class="row" id="pTaskForm"><input id="pTaskIn" placeholder="Add a task" style="flex:1" aria-label="New project task"><button class="btn">Add</button></form><div id="pTasks" style="margin-top:8px"></div></div>
         <div class="card"><h3>Notes <span class="muted" id="pNotesSaved"></span></h3><textarea id="notesIn" placeholder="Ideas, to-dos, asset IDs, anything. Claude reads these when you start work from this page." aria-label="Project notes"></textarea></div>
       </div>
@@ -488,6 +527,15 @@ div.agentcard .h{cursor:pointer}
   <section class="view" id="agents">
     <div class="top"><img class="hicon" src="/icons/blobs/blob-01.png" alt=""><div style="flex:1"><h2>Agents</h2><p>Your agent team and what each one does. Each one gets an icon that fits its job automatically.</p></div></div>
     <div class="card livecard"><h3>Working right now</h3><p class="muted" style="margin:-4px 0 10px;font-size:13px">Live from Claude Code on this PC, including the terminal and the desktop app's Code tab. Updates every few seconds.</p><div class="live" id="liveAg"></div></div>
+    <div class="card livecard"><h3>Scheduled jobs</h3><p class="muted" style="margin:-4px 0 6px;font-size:13px">Give an agent a job that runs by itself, for example every night. Each run uses your Claude plan like a normal chat, so keep it to what you need.</p>
+      <div id="schedList"></div>
+      <form class="schedform" id="schedForm"><select name="agent" aria-label="Agent"></select><select name="projectId" aria-label="Project"></select>
+        <select name="repeat" aria-label="How often"><option value="daily">Every day</option><option value="weekdays">Mon–Fri</option><option value="weekly">Every week</option><option value="hourly">Every hour</option></select>
+        <select name="day" aria-label="Day" hidden><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select>
+        <input name="time" type="time" value="02:00" aria-label="Time" required><select name="mode" aria-label="Permission"><option value="acceptEdits">Edit files</option><option value="default">Read only</option><option value="plan">Plan only</option><option value="bypassPermissions">Full access</option></select>
+        <textarea name="text" rows="2" placeholder="What should it do? e.g. Check the project for bugs and fix small ones. Report what you changed." aria-label="Job" required></textarea>
+        <button class="btn">Add schedule</button></form>
+    </div>
     <div id="agentGrid" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div>
   </section>
 
@@ -510,6 +558,32 @@ div.agentcard .h{cursor:pointer}
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))"><div class="card conn" id="connClaude"></div><div class="card conn" id="connCodex"></div><div class="card conn" id="connPhone"></div><div class="card conn" id="connGit"></div></div>
   </section>
   <!-- VERSIONS -->
+  <!-- INSIGHTS -->
+  <section class="view" id="insights">
+    <div class="top"><img class="hicon" src="/icons/blobs/blob-15.png" alt=""><div style="flex:1"><h2>Insights</h2><p>How much Claude has worked on this PC, from Claude Code's own logs. Helps you see where your plan's usage goes.</p></div></div>
+    <div class="card"><h3>Claude replies per day <span class="muted" id="insTotal" style="font-weight:500;font-size:13px"></span><button class="link" type="button" id="insTableBtn">Show as table</button></h3>
+      <div class="legend" id="insLegend"></div><div id="insChart"></div><div id="insTable" hidden></div></div>
+    <div class="cols" style="margin-top:18px"><div class="card" style="min-width:0"><h3>By project</h3><div id="insProj"></div></div><div class="card" style="min-width:0"><h3>By model</h3><div id="insModel" class="minilist"></div></div></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="settings">
+    <div class="top"><img class="hicon" src="/icons/blobs/blob-12.png" alt=""><div style="flex:1"><h2>Settings</h2><p>Your name, how Home Base looks, and when it lets you know things.</p></div></div>
+    <div class="cols">
+      <div class="card" style="min-width:0"><h3>You &amp; the look</h3>
+        <div class="setrow"><div class="l"><b>Your name</b><small>Shown in the greeting and the corner.</small></div><input id="setName" maxlength="40" placeholder="Your name" style="max-width:200px"></div>
+        <div class="setrow"><div class="l"><b>Theme</b><small>Auto follows your PC or phone.</small></div><div class="seg" id="setTheme"><button type="button" data-th="auto">Auto</button><button type="button" data-th="light">Light</button><button type="button" data-th="dark">Dark</button></div></div>
+        <div class="setrow" style="flex-wrap:wrap"><div class="l"><b>Accent colour</b><small>Buttons and highlights.</small></div><div class="swrow" id="setAccent"></div></div>
+      </div>
+      <div class="card" style="min-width:0"><h3>Notifications</h3>
+        <div class="setrow"><div class="l"><b>Windows notifications</b><small>A pop-up on your PC when an agent finishes or needs your OK, even if Home Base is closed.</small></div><label class="switch"><input type="checkbox" id="setPc"><span></span></label></div>
+        <div class="setrow"><div class="l"><b>Pop-ups inside Home Base</b><small>A small card in the corner, on your PC and phone.</small></div><label class="switch"><input type="checkbox" id="setApp"><span></span></label></div>
+        <div class="setrow"><div class="l"><b>Phone alerts</b><small id="setPhone"></small></div></div>
+        <button class="btn ghost sm" type="button" id="setTest" style="margin-top:6px">Send a test notification</button>
+      </div>
+    </div>
+  </section>
+
   <section class="view" id="versions">
     <div class="top"><img class="hicon" src="/icons/blobs/blob-15.png" alt=""><div style="flex:1"><h2>Versions</h2><p>Home Base updates itself from GitHub and keeps your older versions, so you can always go back.</p></div></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))">
@@ -519,6 +593,7 @@ div.agentcard .h{cursor:pointer}
     </div>
   </section>
 </main>
+<div id="toasts" aria-live="polite"></div>
 
 <!-- agent dialog -->
 <dialog id="agentDlg" aria-labelledby="dlgTitle">
@@ -534,6 +609,7 @@ div.agentcard .h{cursor:pointer}
   <form id="projForm">
     <div class="dlg-h"><h3 id="projDlgT" style="font-size:18px">Project</h3></div>
     <div class="dlg-b formgrid">
+      <label class="full" id="tplRow">Start from<select name="template"><option value="">Empty (I already have files)</option><option value="roblox">Roblox game (Rojo + Luau starter)</option><option value="website">Website (HTML, CSS, JavaScript)</option><option value="bot">Discord bot (Node.js)</option></select><span class="muted" style="font-weight:400;font-size:12.5px">Starter files go into the folder below. Existing files are never overwritten.</span></label>
       <label>Name<input name="name" required></label>
       <label>Type<input name="kind" placeholder="e.g. Roblox · Tycoon"></label>
       <label>Status<select name="status"><option>Idea</option><option>In development</option><option>Testing</option><option>Released</option><option>Paused</option></select></label>
@@ -582,12 +658,14 @@ function md(t) {
 function show(v) {
   $$(".view").forEach(x => x.classList.toggle("on", x.id === v));
   $$("aside nav button").forEach(b => b.toggleAttribute("aria-current", b.dataset.v === (v === "project" ? "projects" : v)));
-  if (v === "agents") loadAgents();
   if (v === "projects") loadProjects();
   if (v === "tasks") loadTasks();
   if (v === "connections") loadConnections();
   if (v === "rules") loadRules();
   if (v === "versions") loadVersions();
+  if (v === "insights") loadInsights();
+  if (v === "settings") loadSettings();
+  if (v === "agents") loadAgents().then(loadSchedules);
   if (v === "chat") { loadChats(); if (!current) blankChat(); }
   window.scrollTo(0, 0);
 }
@@ -636,14 +714,14 @@ function openProject(p) {
   editing = p || null; const f = $("#projForm");
   $("#projDlgT").textContent = p ? "Edit project" : "New project";
   for (const k of ["name", "kind", "status", "tools", "text", "folder", "link", "dirs"]) f.elements[k].value = p?.[k] || (k === "status" ? "In development" : "");
-  projIcon_ = p?.icon || "";
+  projIcon_ = p?.icon || ""; $("#tplRow").hidden = !!p; f.elements.template.value = "";
   $("#projDel").hidden = !p; $("#browser").hidden = true; $("#projDlg").showModal();
 }
 $("#newProj").onclick = () => openProject(null);
 $("#projCancel").onclick = () => $("#projDlg").close();
 $("#projDel").onclick = async () => { if (!editing || !confirm(`Delete the project “${editing.name}” from Home Base? (Your files are not touched.)`)) return; await api("/api/projects/" + editing.id, { method: "DELETE" }); $("#projDlg").close(); PAGE = null; await loadProjects(); show("projects"); };
 $("#projForm").onsubmit = async e => {
-  e.preventDefault(); const f = e.target, b = { id: editing?.id, icon: projIcon_ };
+  e.preventDefault(); const f = e.target, b = { id: editing?.id, icon: projIcon_, template: editing ? "" : f.elements.template.value };
   for (const k of ["name", "kind", "status", "tools", "text", "folder", "link", "dirs"]) b[k] = f.elements[k].value.trim();
   try { const saved = await api("/api/projects", { method: "POST", body: JSON.stringify(b) }); $("#projDlg").close(); await loadProjects(); if ($("#project").classList.contains("on") || !editing) openProjPage(saved.id); } catch (err) { alert(err.message); }
 };
@@ -684,7 +762,7 @@ async function openProjPage(pid) {
   $$("#pQuick [data-q]").forEach(b => b.onclick = () => { const q = QUICK[b.dataset.q]; if (!q[2]) { $("#pAskIn").value = "Add this feature: "; $("#pAskIn").focus(); return; } projJob(q[2], q[1]); });
   if (document.activeElement !== $("#notesIn")) $("#notesIn").value = p.notes || "";
   $("#pNotesSaved").textContent = "";
-  loadProjFiles(p); loadProjChats(p); loadProjTasks(p);
+  loadProjFiles(p); loadProjChats(p); loadProjTasks(p); loadGit(p);
 }
 async function projJob(text, title) {
   const p = PAGE; if (!p) return;
@@ -726,7 +804,7 @@ $("#pTaskForm").onsubmit = async e => { e.preventDefault(); const v = $("#pTaskI
 let fileShown = null;
 async function previewFile(pid, fp) {
   if (!pid) return alert("This chat has no project, so the file can't be previewed here.");
-  fileShown = { pid, fp }; $("#fileDlgT").textContent = fp.split(/[\\/]/).pop(); $("#fileDlgM").textContent = fp; $("#fileDlgB").innerHTML = `<p class="muted">Loading…</p>`; $("#fileDlg").showModal();
+  fileShown = { pid, fp }; $("#fileShow").hidden = false; $("#fileDlgT").textContent = fp.split(/[\\/]/).pop(); $("#fileDlgM").textContent = fp; $("#fileDlgB").innerHTML = `<p class="muted">Loading…</p>`; $("#fileDlg").showModal();
   try {
     const d = await api(`/api/projects/${pid}/file?path=${encodeURIComponent(fp)}`);
     $("#fileDlgM").textContent = `${fp} · ${(d.size / 1024).toFixed(1)} KB · changed ${ago(d.mtime)}`;
@@ -940,6 +1018,165 @@ async function loadLive() {
   $("#liveN").textContent = live.length ? `· ${live.length} working` : "";
   if (typeof AGENTS !== "undefined" && AGENTS) AGENTS.forEach((a, i) => paintAgentStatus(a, i));
 }
+
+// ===== 1.2: settings, look and notifications =====
+let SETTINGS_ = { name: "", theme: "auto", accent: "", notify: { pc: true, app: true } };
+const ACCENT_LIST = [["", "Standard"], ["#f5b800", "Yellow"], ["#2f6fdb", "Blue"], ["#1a9a57", "Green"], ["#7c4ddb", "Purple"], ["#e2557a", "Pink"], ["#f47230", "Orange"]];
+function applyLook(s) {
+  const r = document.documentElement;
+  r.style.colorScheme = s.theme === "light" ? "light" : s.theme === "dark" ? "dark" : "light dark";
+  if (s.accent) { r.style.setProperty("--acc", s.accent); r.style.setProperty("--acc-ink", s.accent === "#f5b800" ? "#0b1a2b" : "#ffffff"); }
+  else { r.style.removeProperty("--acc"); r.style.removeProperty("--acc-ink"); }
+  try { localStorage.setItem("hb-look", JSON.stringify({ theme: s.theme, accent: s.accent })); } catch {}
+}
+try { applyLook({ theme: "auto", accent: "", ...JSON.parse(localStorage.getItem("hb-look") || "{}") }); } catch {}
+async function loadSettings() {
+  SETTINGS_ = await api("/api/settings").catch(() => SETTINGS_); applyLook(SETTINGS_);
+  $("#setName").value = SETTINGS_.name || "";
+  $$("#setTheme [data-th]").forEach(b => b.setAttribute("aria-pressed", b.dataset.th === SETTINGS_.theme));
+  $("#setAccent").innerHTML = ACCENT_LIST.map(([c, n]) => `<button type="button" class="sw" data-ac="${c}" aria-pressed="${c === (SETTINGS_.accent || "")}" title="${n}" aria-label="${n}" style="--c:${c || "var(--ink)"}"></button>`).join("");
+  $$("#setAccent [data-ac]").forEach(b => b.onclick = () => saveSettings({ accent: b.dataset.ac }));
+  $("#setPc").checked = SETTINGS_.notify.pc; $("#setApp").checked = SETTINGS_.notify.app;
+  paintBrowserNote();
+}
+async function saveSettings(b) { SETTINGS_ = await api("/api/settings", { method: "PUT", body: JSON.stringify(b) }); applyLook(SETTINGS_); loadSettings(); if ("name" in b) loadMe(); }
+$$("#setTheme [data-th]").forEach(b => b.onclick = () => saveSettings({ theme: b.dataset.th }));
+$("#setName").onchange = () => saveSettings({ name: $("#setName").value });
+$("#setPc").onchange = $("#setApp").onchange = () => saveSettings({ notify: { pc: $("#setPc").checked, app: $("#setApp").checked } });
+$("#setTest").onclick = () => api("/api/notify/test", { method: "POST" }).then(() => setTimeout(pollEvents, 300));
+const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+function paintBrowserNote() {
+  const ok = "Notification" in window, perm = ok ? Notification.permission : "unsupported";
+  $("#setPhone").innerHTML = IS_LOCAL
+    ? `On this PC you get Windows notifications (above). On your phone, open Home Base there and come back to this page to turn on phone alerts.`
+    : !ok ? `This browser can't show notifications. On iPhone, add Home Base to your Home Screen first (Share › Add to Home Screen), then open it from there.`
+    : perm === "granted" ? `Phone alerts are on for this device. They show while Home Base is open or was used recently.`
+    : `<button class="btn ghost sm" type="button" id="setAllow">Allow alerts on this device</button>`;
+  $("#setAllow")?.addEventListener("click", async () => { await Notification.requestPermission(); paintBrowserNote(); });
+}
+// ----- notifications: poll for "finished" / "needs your OK" -----
+let EV_LAST = null;
+async function pollEvents() {
+  const d = await api("/api/events" + (EV_LAST != null ? "?since=" + EV_LAST : "")).catch(() => null); if (!d) return;
+  if (EV_LAST == null) { EV_LAST = d.last; return; }
+  EV_LAST = d.last;
+  for (const ev of d.items) {
+    if (SETTINGS_.notify.app !== false) toast(ev);
+    if (!IS_LOCAL && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+      const opt = { body: ev.text, icon: "/icons/app-192.png", tag: "hb-" + ev.id, data: { chatId: ev.chatId } };
+      navigator.serviceWorker?.ready.then(r => r.showNotification(ev.title, opt)).catch(() => { try { new Notification(ev.title, opt); } catch {} });
+    }
+  }
+  if (d.items.length) { loadChats(); loadAgents(); }
+}
+function toast(ev) {
+  const box = $("#toasts"), t = document.createElement("div");
+  t.className = "toast " + ev.type;
+  t.innerHTML = `<div style="flex:1;min-width:0"><b>${esc(ev.title)}</b><div class="muted">${esc(ev.text)}</div></div>${ev.chatId ? `<button class="btn sm" type="button">Open</button>` : ""}<button class="x" type="button" aria-label="Close">×</button>`;
+  t.querySelector(".btn")?.addEventListener("click", () => { show("chat"); openChat(ev.chatId); t.remove(); });
+  t.querySelector(".x").onclick = () => t.remove();
+  box.append(t); setTimeout(() => t.remove(), 12000);
+}
+
+// ===== 1.2: scheduled agent jobs =====
+const REPEAT_TXT = { daily: "Every day", weekdays: "Mon–Fri", weekly: "Every week", hourly: "Every hour" };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+let SCHED = [];
+async function loadSchedules() {
+  SCHED = await api("/api/schedules").catch(() => []);
+  const f = $("#schedForm");
+  if (f && !f.contains(document.activeElement)) {
+    f.elements.agent.innerHTML = AGENTS.map(a => `<option value="${esc(a.name)}">${esc(a.title)} (${esc(a.model)})</option>`).join("");
+    fillProjSelect(f.elements.projectId, f.elements.projectId.value || "");
+  }
+  $("#schedList").innerHTML = SCHED.length ? SCHED.map(s => {
+    const a = AGENTS.find(x => x.name === s.agent);
+    const when = s.repeat === "hourly" ? `Every hour at :${s.time.slice(3)}` : `${s.repeat === "weekly" ? "Every " + DAYS[s.day] : REPEAT_TXT[s.repeat]} at ${s.time}`;
+    return `<div class="sched ${s.on ? "" : "off"}"><div style="flex:1;min-width:0"><b>${esc(a?.title || s.agent)}</b> <span class="muted">· ${esc(when)}${s.projectId ? " · " + esc(projName(s.projectId)) : ""}</span>
+      <div class="what">${esc(s.text)}</div>
+      <div class="muted" style="font-size:12px">${s.lastError ? "⚠ " + esc(s.lastError) : s.lastRun ? `Last ran ${esc(ago(s.lastRun))}${s.lastChat ? ` · <button class="link" type="button" data-schat="${esc(s.lastChat)}">see result</button>` : ""}` : "Hasn't run yet"}</div></div>
+      <div class="row"><label class="switch" title="On / off"><input type="checkbox" data-son="${s.id}" ${s.on ? "checked" : ""}><span></span></label><button class="btn ghost sm" type="button" data-srun="${s.id}">Run now</button><button class="btn ghost sm" type="button" data-sdel="${s.id}" aria-label="Delete schedule">Delete</button></div></div>`;
+  }).join("") : `<p class="muted" style="margin:0">No scheduled jobs yet. Example: every night at 02:00, the Helper checks Runway Tycoon for bugs.</p>`;
+  $$("[data-son]").forEach(c => c.onchange = () => api("/api/schedules", { method: "POST", body: JSON.stringify({ id: c.dataset.son, on: c.checked }) }).then(loadSchedules));
+  $$("[data-srun]").forEach(b => b.onclick = () => api(`/api/schedules/${b.dataset.srun}/run`, { method: "POST" }).then(() => { loadSchedules(); loadAgents(); }).catch(e => alert(e.message)));
+  $$("[data-sdel]").forEach(b => b.onclick = () => confirm("Delete this scheduled job?") && api("/api/schedules/" + b.dataset.sdel, { method: "DELETE" }).then(loadSchedules));
+  $$("[data-schat]").forEach(b => b.onclick = () => { show("chat"); openChat(b.dataset.schat); });
+}
+$("#schedForm").elements.repeat.onchange = e => { $("#schedForm").elements.day.hidden = e.target.value !== "weekly"; };
+$("#schedForm").onsubmit = async e => {
+  e.preventDefault(); const f = e.target, b = {};
+  for (const k of ["agent", "text", "projectId", "mode", "repeat", "time", "day"]) b[k] = f.elements[k].value;
+  try { await api("/api/schedules", { method: "POST", body: JSON.stringify(b) }); f.elements.text.value = ""; loadSchedules(); } catch (err) { alert(err.message); }
+};
+
+// ===== 1.2: git panel on the project page =====
+const GIT_X = { M: "changed", A: "new", D: "deleted", R: "renamed", "?": "new", U: "conflict" };
+async function loadGit(p) {
+  const box = $("#pGit");
+  if (!p.folderOk) { box.innerHTML = `<p class="muted" style="margin:0">Link a folder first.</p>`; return; }
+  box.innerHTML = `<p class="muted" style="margin:0">Checking…</p>`;
+  let g; try { g = await api(`/api/projects/${p.id}/git`); } catch (e) { box.innerHTML = `<p class="muted" style="margin:0">${esc(e.message)}</p>`; return; }
+  if (PAGE?.id !== p.id) return;
+  if (!g.repo) { box.innerHTML = `<p class="muted" style="margin:0 0 10px">${g.error ? esc(g.error) : "This folder isn't tracked with Git yet. Git saves a history of your changes so you can always go back."}</p>${g.error ? "" : `<button class="btn ghost sm" type="button" id="gInit">Start tracking with Git</button>`}`;
+    $("#gInit")?.addEventListener("click", () => api(`/api/projects/${p.id}/git`, { method: "POST" }).then(() => loadGit(p)).catch(e => alert(e.message))); return; }
+  const kind = x => GIT_X[(x.x.trim()[0] || "M")] || "changed";
+  box.innerHTML = `<div class="muted" style="margin-bottom:8px">Branch <b>${esc(g.branch)}</b>${g.upstream ? ` · ${g.track ? esc(g.track) : "up to date with " + esc(g.upstream)}` : " · not linked to GitHub yet"}</div>
+    ${g.files.length ? `<div class="gfiles">${g.files.slice(0, 40).map(f => `<button type="button" class="gfile" data-gf="${esc(f.path)}"><span class="gk ${kind(f)}">${kind(f)}</span>${esc(f.path)}</button>`).join("")}${g.files.length > 40 ? `<div class="muted">…and ${g.files.length - 40} more</div>` : ""}</div>
+      <form class="row" id="gCommit" style="margin-top:10px"><input name="m" placeholder="What did you change? e.g. Added the hangar shop" style="flex:1" aria-label="Commit message"><button class="btn">Save (commit)</button></form>`
+      : `<p class="muted" style="margin:0">No unsaved changes.</p>`}
+    <div class="row wrap" style="margin-top:10px">${g.upstream ? `<button class="btn ghost sm" type="button" id="gPull">Get latest (pull)</button><button class="btn ghost sm" type="button" id="gPush">Upload (push)</button>` : ""}</div>
+    ${g.log.length ? `<details style="margin-top:10px"><summary class="muted">Recent saves</summary>${g.log.map(l => `<div class="glog"><code>${esc(l.hash)}</code> ${esc(l.subject)} <span class="muted">· ${esc(l.when)}</span></div>`).join("")}</details>` : ""}
+    <div class="muted" id="gSaid" style="font-size:12px;margin-top:6px"></div>`;
+  $$("#pGit [data-gf]").forEach(b => b.onclick = async () => {
+    $("#fileDlgT").textContent = b.dataset.gf.split(/[\\/]/).pop(); $("#fileDlgM").textContent = "Changes in " + b.dataset.gf; fileShown = null; $("#fileShow").hidden = true; $("#fileDlgB").innerHTML = `<p class="muted">Loading…</p>`; $("#fileDlg").showModal();
+    try { const d = await api(`/api/projects/${p.id}/git/diff?file=${encodeURIComponent(b.dataset.gf)}`); $("#fileDlgB").innerHTML = `<pre class="fileview diff">${d.diff.split("\n").map(l => `<span class="${l[0] === "+" && !l.startsWith("+++") ? "add" : l[0] === "-" && !l.startsWith("---") ? "del" : l.startsWith("@@") ? "hunk" : ""}">${esc(l)}</span>`).join("\n")}</pre>`; }
+    catch (e) { $("#fileDlgB").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  });
+  const act = (btn, url, body) => async () => { btn.disabled = true; try { const r = await api(url, { method: "POST", body: JSON.stringify(body || {}) }); await loadGit(p); if (r.said) $("#gSaid").textContent = r.said; } catch (e) { btn.disabled = false; $("#gSaid").textContent = "⚠ " + e.message; } };
+  const cf = $("#gCommit"); if (cf) cf.onsubmit = e => { e.preventDefault(); const m = cf.elements.m.value.trim(); if (!m) return cf.elements.m.focus(); act(cf.querySelector(".btn"), `/api/projects/${p.id}/git/commit`, { message: m })(); };
+  $("#gPull")?.addEventListener("click", e => act(e.target, `/api/projects/${p.id}/git/pull`)());
+  $("#gPush")?.addEventListener("click", e => act(e.target, `/api/projects/${p.id}/git/push`)());
+}
+
+// ===== 1.2: usage insights =====
+const SERIES = [["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"], ["codex", "Codex"], ["fable", "Fable"], ["other", "Other"]];
+const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
+async function loadInsights() {
+  const d = await api("/api/insights?days=14").catch(e => ({ error: e.message })); if (d.error) { $("#insChart").innerHTML = `<p class="muted">${esc(d.error)}</p>`; return; }
+  const used = SERIES.filter(([k]) => d.days.some(x => x[k]));
+  const tot = x => used.reduce((n, [k]) => n + (x[k] || 0), 0), max = Math.max(1, ...d.days.map(tot));
+  $("#insTotal").textContent = d.total ? `${fmtN(d.total)} Claude replies in the last 14 days` : "";
+  $("#insLegend").innerHTML = used.length > 1 ? used.map(([k, n]) => `<span><i class="sw2 s-${k}"></i>${n}</span>`).join("") : "";
+  if (!d.total) { $("#insChart").innerHTML = `<p class="muted">No Claude Code activity on this PC in the last 14 days.</p>`; $("#insTable").innerHTML = ""; }
+  else {
+    const W = Math.max(420, Math.round($("#insChart").clientWidth || 640)), H = 240, padL = 34, padB = 24, bw = (W - padL) / d.days.length, step = Math.max(1, Math.ceil(max / 4 / 10) * 10);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Claude replies per day for 14 days, by model">`;
+    for (let v = 0; v <= max; v += step) { const y = H - padB - (v / max) * (H - padB - 10); svg += `<line x1="${padL}" x2="${W}" y1="${y}" y2="${y}" class="grid"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" class="ax">${fmtN(v)}</text>`; }
+    d.days.forEach((x, i) => {
+      let y = H - padB; const x0 = padL + i * bw + bw * 0.2, w = bw * 0.6, segs = used.filter(([k]) => x[k]);
+      segs.forEach(([k], j) => {
+        const h = (x[k] / max) * (H - padB - 10), top = j === segs.length - 1, gap = j ? 2 : 0, hh = Math.max(1, h - gap), yy = y - h;
+        svg += top ? `<path class="s-${k}" d="M${x0},${y - gap} V${yy + Math.min(4, hh)} Q${x0},${yy} ${x0 + Math.min(4, w / 2)},${yy} H${x0 + w - Math.min(4, w / 2)} Q${x0 + w},${yy} ${x0 + w},${yy + Math.min(4, hh)} V${y - gap} Z"/>` : `<rect class="s-${k}" x="${x0}" y="${yy}" width="${w}" height="${hh}"/>`;
+        y -= h;
+      });
+      const dd = new Date(x.day + "T12:00:00");
+      if (i % 2 === d.days.length % 2 || i === d.days.length - 1) svg += `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" class="ax">${dd.toLocaleDateString([], { day: "numeric", month: "short" })}</text>`;
+      svg += `<rect class="hit" x="${padL + i * bw}" y="0" width="${bw}" height="${H - padB}" data-di="${i}"/>`;
+    });
+    $("#insChart").innerHTML = svg + `</svg><div class="tip" id="insTip" hidden></div>`;
+    $$("#insChart .hit").forEach(r => {
+      r.onmouseenter = r.onfocus = () => { const x = d.days[r.dataset.di], tip = $("#insTip"); tip.hidden = false;
+        tip.innerHTML = `<b>${esc(new Date(x.day + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }))}</b>${used.map(([k, n]) => `<div><i class="sw2 s-${k}"></i>${n}: ${x[k] || 0}</div>`).join("")}<div class="muted">Total: ${tot(x)}</div>`;
+        const bx = r.getBoundingClientRect(), cx = $("#insChart").getBoundingClientRect(); tip.style.left = Math.min(cx.width - 150, Math.max(0, bx.left - cx.left + bx.width / 2 - 70)) + "px"; tip.style.top = "8px"; };
+      r.onmouseleave = () => $("#insTip").hidden = true;
+    });
+    $("#insTable").innerHTML = `<table class="tbl"><thead><tr><th>Day</th>${used.map(([, n]) => `<th>${n}</th>`).join("")}<th>Total</th></tr></thead><tbody>${d.days.map(x => `<tr><td>${esc(x.day)}</td>${used.map(([k]) => `<td>${x[k] || 0}</td>`).join("")}<td>${tot(x)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  const maxP = Math.max(1, ...d.projects.map(x => x.turns));
+  $("#insProj").innerHTML = d.projects.map(x => `<div class="hbar"><span class="n">${esc(x.name)}</span><span class="b"><i style="width:${(x.turns / maxP) * 100}%"></i></span><span class="v">${fmtN(x.turns)}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+  $("#insModel").innerHTML = d.models.map(x => `<div class="mrow"><i class="sw2 s-${esc(x.family || "other")}"></i><div style="flex:1"><b>${esc((SERIES.find(s => s[0] === x.family) || [, x.family || "Other"])[1])}</b><div class="muted">${fmtN(x.turns)} replies · ${fmtN(x.out)} tokens written${x.helper ? ` · ${fmtN(x.helper)} as a helper agent` : ""}</div></div></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+}
+$("#insTableBtn").onclick = () => { const t = $("#insTable"); t.hidden = !t.hidden; $("#insTableBtn").textContent = t.hidden ? "Show as table" : "Hide table"; };
 
 async function loadMe() {
   const st = await api("/api/settings").catch(() => ({ name: "" }));
@@ -1160,7 +1397,7 @@ setInterval(() => { if ($("#chat").classList.contains("on") || $("#overview").cl
 
 (async () => {
   ICONS = await api("/api/icons").catch(() => []);
-  loadVersions(); setInterval(loadVersions, 10 * 60e3); loadMe(); loadLive(); setInterval(() => document.hidden || loadLive(), 5000);
+  loadVersions(); setInterval(loadVersions, 10 * 60e3); loadMe(); loadLive(); loadSettings(); pollEvents(); setInterval(() => { pollEvents(); document.hidden || loadLive(); }, 5000);
   await loadProjects(); await loadAgents();
   loadTasks(); loadChats(); loadUsage(); loadFilesToday(); blankChat();
 })();
