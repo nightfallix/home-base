@@ -1,0 +1,16 @@
+{
+  "name": "home-base",
+  "version": "1.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "description": "Home Base: a personal dashboard for Claude Code that runs only on your own PC.",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "pe-library": "^2.0.3",
+    "postject": "^1.0.0-alpha.6",
+    "resedit": "^3.1.1"
+  }
+}
