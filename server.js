@@ -49,19 +49,32 @@ const isLocalHost = h => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h || "");
 // Your phone reaches Home Base through Tailscale ("tailscale serve"), which only your own devices can use.
 // Those requests arrive with a *.ts.net address, so allow that too.
 // Only THIS PC's own Tailscale name is accepted (found with the tailscale command at start), not every *.ts.net name.
-let TS_NAMES = new Set();
+let TS_NAMES = new Set(), TS_OWNER = "";
 function findTailscaleName() {
   const { execFile } = require("child_process");
   const bins = process.platform === "win32" ? [path.join(process.env.ProgramFiles || "C:\\Program Files", "Tailscale", "tailscale.exe"), "tailscale"] : ["tailscale"];
   const tryBin = i => { if (i >= bins.length) return;
     execFile(bins[i], ["status", "--json"], { timeout: 8000, windowsHide: true }, (err, out) => {
       if (err) return tryBin(i + 1);
-      try { const name = String(JSON.parse(out).Self?.DNSName || "").replace(/\.$/, "").toLowerCase(); if (/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name)) TS_NAMES = new Set([name]); } catch {}
+      try {
+        const st = JSON.parse(out), name = String(st.Self?.DNSName || "").replace(/\.$/, "").toLowerCase();
+        if (/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name)) { TS_NAMES = new Set([name]); TS_OWNER = String(st.User?.[String(st.Self?.UserID)]?.LoginName || "").toLowerCase(); }
+      } catch {}
     }); };
   tryBin(0);
 }
 findTailscaleName(); setInterval(findTailscaleName, 10 * 60e3).unref();
 const isAllowedHost = h => { if (isLocalHost(h)) return true; const name = String(h || "").toLowerCase().replace(/:\d+$/, ""); return TS_NAMES.has(name) || (load("settings.json", {}).allowedHosts || []).includes(name); };
+// Through Tailscale, only YOU may use Home Base: "tailscale serve" tells us who is asking (it sets this header itself and
+// removes any copy the sender tried to add). Requests from someone else's device, a shared machine, a tagged server or
+// the public internet (Funnel) carry no login or a different one, and are refused.
+const isAllowedPerson = req => {
+  const name = String(req.headers.host || "").toLowerCase().replace(/:\d+$/, "");
+  if (!TS_NAMES.has(name)) return true; // opened on this PC (localhost) or a host you allowed yourself in settings.json
+  const who = String(req.headers["tailscale-user-login"] || "").toLowerCase();
+  if (!who || req.headers["tailscale-funnel-request"]) return false;
+  return !TS_OWNER || who === TS_OWNER || (load("settings.json", {}).allowedLogins || []).map(s => String(s).toLowerCase()).includes(who);
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ["default", "acceptEdits", "bypassPermissions", "plan"]; // read only, edit files, full access, plan
 const MODELS = ["", "opus", "sonnet", "haiku"];
@@ -94,7 +107,7 @@ function projects() {
 function projectView(p) { return { ...p, iconUrl: iconUrl(p.icon) || iconUrl(autoIcon(`${p.name} ${p.kind} ${p.text}`, "blobs/blob-04.png")), folderOk: !!p.folder && fs.existsSync(p.folder) }; }
 // a folder path we can safely hand to the claude command line (cmd.exe on Windows)
 const safeDir = d => typeof d === "string" && d.length < 500 && path.isAbsolute(d) && !/["%^&|<>\r\n]/.test(d) && fs.existsSync(d);
-const extraDirs = p => String(p?.dirs || "").split(/\r?\n|;/).map(s => s.trim()).filter(safeDir).slice(0, 8);
+const extraDirs = p => String(p?.dirs || "").split(/\r?\n|;/).map(s => s.trim()).filter(safeDir).map(d => path.resolve(d)).slice(0, 8);
 const inside = (root, f) => { const r = path.resolve(root), x = path.resolve(f); return x === r || x.startsWith(r + path.sep); };
 const SKIP = /^(node_modules|\.git|\.svn|\.vs|\.vscode|__pycache__|Packages|DevPackages|\.cache|dist|build|obj|bin)$/i;
 // newest files in a project folder (a quick "what changed lately")
@@ -211,18 +224,44 @@ function startAgentJob(agent, text, projectId, mode) {
   return chat;
 }
 
+// ---------- finding your claude command ----------
+// On Windows, cmd.exe looks in the CURRENT folder before PATH. Chats run inside your project folder, so a
+// "claude.cmd" or "claude.exe" planted in a downloaded project would run instead of the real Claude Code.
+// So we look the command up ourselves, only in PATH (never the project folder), and run it by its full path.
+function findClaude() {
+  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
+  if (process.platform !== "win32") return "claude";
+  const exts = [".exe", ".cmd", ".bat"];
+  const dirs = String(process.env.PATH || "").split(";").map(d => d.trim().replace(/^"|"$/g, "")).filter(d => d && path.isAbsolute(d));
+  dirs.push(path.join(os.homedir(), ".local", "bin"), path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "npm"));
+  for (const d of dirs) for (const e of exts) { const f = path.join(d, "claude" + e); try { if (fs.statSync(f).isFile()) return f; } catch {} }
+  return "";
+}
+// Returns [command, args, options] for spawn. A .exe runs directly (no shell at all); a .cmd/.bat needs cmd.exe.
+function claudeCommand(args) {
+  const bin = findClaude();
+  if (!bin) { const e = new Error("not found"); e.code = "ENOENT"; throw e; }
+  if (process.platform !== "win32" || /\.exe$/i.test(bin)) return [bin, args, { shell: false }];
+  if (/["%^&|<>\r\n]/.test(bin)) throw new Error("The path to the claude command has unusual characters, so Home Base won't run it: " + bin);
+  const q = a => (/[\s()]/.test(a) ? `"${a}"` : a); // shell:true joins args, so quote paths with spaces
+  return [`"${bin}"`, args.map(q), { shell: true }];
+}
+
 // ---------- connections ----------
 const { execFile } = require("child_process");
 function claudeStatus() {
   return new Promise(resolve => {
-    execFile(process.env.CLAUDE_BIN || "claude", ["--version"], { shell: process.platform === "win32", timeout: 15000, windowsHide: true }, (err, out) => {
+    let cmd; try { cmd = claudeCommand(["--version"]); } catch (e) { cmd = null; }
+    const done = (err, out) => {
       let mcp = [];
       try {
         const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude.json"), "utf8"));
         mcp = Object.entries(cfg.mcpServers || {}).map(([name, v]) => ({ name, type: v.type || (v.command ? "local" : "remote") })); // names only, never secrets
       } catch {}
       resolve({ installed: !err, version: err ? "" : String(out).trim(), mcp });
-    });
+    };
+    if (!cmd) return done(new Error("not found"));
+    execFile(cmd[0], cmd[1], { ...cmd[2], timeout: 15000, windowsHide: true }, done);
   });
 }
 // ---------- usage limits ----------
@@ -261,7 +300,7 @@ function setTracking(on) {
 const running = new Map(); // chatId -> child process
 function stopChild(child) {
   if (!child) return;
-  if (process.platform === "win32" && child.pid) spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+  if (process.platform === "win32" && child.pid) spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
   else child.kill();
 }
 const ATTACH = path.join(DATA, "attachments");
@@ -290,9 +329,13 @@ function runClaude(chat, prompt, res) {
   // let Claude also write to its own memory/knowledge folder and the project's extra folders
   const chatAttach = path.join(ATTACH, chat.id);
   for (const d of [CLAUDE_DIR, ...extraDirs(proj), chatAttach]) if (safeDir(d) && path.resolve(d) !== path.resolve(cwd)) args.push("--add-dir", d);
-  const win = process.platform === "win32";
-  const q = a => (win && /\s/.test(a) ? `"${a}"` : a); // shell:true on Windows joins args, so quote paths with spaces
-  const child = spawn(process.env.CLAUDE_BIN || "claude", win ? args.map(q) : args, { cwd, shell: win, env: process.env, windowsHide: true });
+  let child;
+  try { const [bin, a, o] = claudeCommand(args); child = spawn(bin, a, { ...o, cwd, env: process.env, windowsHide: true }); }
+  catch (e) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    res.write(`data: ${JSON.stringify({ type: "error", text: e.code === "ENOENT" ? "Couldn't find the `claude` command. Install Claude Code and sign in first (see README)." : e.message })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`); return res.end();
+  }
   child.stdout.setEncoding("utf8");
   running.set(chat.id, child);
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
@@ -338,6 +381,7 @@ function saveChat(chat) { const all = chats().filter(c => c.id !== chat.id); all
 const server = http.createServer(async (req, res) => {
   try {
     if (!isAllowedHost(req.headers.host)) return send(res, 403, { error: "local only" });
+    if (!isAllowedPerson(req)) return send(res, 403, { error: "Only the owner of this PC's Tailscale account can open Home Base." });
     const url = new URL(req.url, `http://${req.headers.host}`);
     const p = url.pathname;
 
@@ -403,7 +447,7 @@ const server = http.createServer(async (req, res) => {
         if (!target || !roots.some(r => inside(r, target))) return send(res, 400, { error: "No project folder to open." });
         if (process.platform !== "win32") return send(res, 400, { error: "Opening folders only works on Windows." });
         const isFile = fs.existsSync(target) && fs.statSync(target).isFile();
-        spawn("explorer.exe", isFile ? ["/select,", target] : [target], { detached: true, stdio: "ignore" }).unref();
+        spawn(path.join(process.env.SystemRoot || "C:\\Windows", "explorer.exe"), isFile ? ["/select,", target] : [target], { detached: true, stdio: "ignore" }).unref();
         return send(res, 200, { ok: true });
       }
     }

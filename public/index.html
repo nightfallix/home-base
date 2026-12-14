@@ -864,7 +864,7 @@ function setStyle(st, save = true) {
 }
 $$(".stylepick [data-style]").forEach(b => b.onclick = () => setStyle(b.dataset.style));
 function renderAttach() {
-  $("#attachList").innerHTML = ATTACH.map((a, i) => `<span class="achip">${a.type.startsWith("image/") ? `<img src="${a.url}" alt="">` : "📎"} ${esc(a.name)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachList").innerHTML = ATTACH.map((a, i) => `<span class="achip">${a.type.startsWith("image/") ? `<img src="${esc(a.url)}" alt="">` : "📎"} ${esc(a.name)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
   $$("#attachList [data-rm]").forEach(b => b.onclick = () => { ATTACH.splice(+b.dataset.rm, 1); renderAttach(); });
 }
 function addFiles(list) {
