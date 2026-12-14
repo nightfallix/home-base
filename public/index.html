@@ -1012,7 +1012,7 @@ async function loadLive() {
   const d = await api("/api/activity").catch(() => null); if (!d) return;
   const items = d.items || [], live = items.filter(x => x.live);
   LIVE_FAM = new Set(live.map(x => x.family));
-  const empty = `<p class="muted" style="margin:0">Nothing is running right now. When Claude works anywhere on this PC (here, the terminal, or the desktop app's Code tab), you'll see it here.</p>`;
+  const empty = `<p class="muted" style="margin:0">Nothing is running right now. When Claude works anywhere on this PC (here, the terminal, or the desktop app's Code tab), you'll see it here.${d.watching ? `<br><small>Watching ${esc(d.watching)} · ${d.found || 0} recent session${d.found === 1 ? "" : "s"}</small>` : ""}</p>`;
   $("#liveOv").innerHTML = items.slice(0, 4).map(liveRow).join("") || empty;
   $("#liveAg").innerHTML = items.slice(0, 10).map(liveRow).join("") || empty;
   $("#liveN").textContent = live.length ? `· ${live.length} working` : "";
