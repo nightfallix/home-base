@@ -38,17 +38,30 @@ function send(res, code, body, type = "application/json") {
   res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   res.end(type === "application/json" ? JSON.stringify(body) : body);
 }
-function readBody(req) {
+function readBody(req, limit = 1e6) {
   return new Promise((resolve, reject) => {
     let size = 0, chunks = [];
-    req.on("data", c => { size += c.length; if (size > 1e6) { reject(new Error("too big")); req.destroy(); } else chunks.push(c); });
+    req.on("data", c => { size += c.length; if (size > limit) { reject(new Error("too big")); req.destroy(); } else chunks.push(c); });
     req.on("end", () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}); } catch (e) { reject(e); } });
   });
 }
 const isLocalHost = h => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h || "");
 // Your phone reaches Home Base through Tailscale ("tailscale serve"), which only your own devices can use.
 // Those requests arrive with a *.ts.net address, so allow that too.
-const isAllowedHost = h => isLocalHost(h) || /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net(:\d+)?$/i.test(h || "");
+// Only THIS PC's own Tailscale name is accepted (found with the tailscale command at start), not every *.ts.net name.
+let TS_NAMES = new Set();
+function findTailscaleName() {
+  const { execFile } = require("child_process");
+  const bins = process.platform === "win32" ? [path.join(process.env.ProgramFiles || "C:\\Program Files", "Tailscale", "tailscale.exe"), "tailscale"] : ["tailscale"];
+  const tryBin = i => { if (i >= bins.length) return;
+    execFile(bins[i], ["status", "--json"], { timeout: 8000, windowsHide: true }, (err, out) => {
+      if (err) return tryBin(i + 1);
+      try { const name = String(JSON.parse(out).Self?.DNSName || "").replace(/\.$/, "").toLowerCase(); if (/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name)) TS_NAMES = new Set([name]); } catch {}
+    }); };
+  tryBin(0);
+}
+findTailscaleName(); setInterval(findTailscaleName, 10 * 60e3).unref();
+const isAllowedHost = h => { if (isLocalHost(h)) return true; const name = String(h || "").toLowerCase().replace(/:\d+$/, ""); return TS_NAMES.has(name) || (load("settings.json", {}).allowedHosts || []).includes(name); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MODES = ["default", "acceptEdits", "bypassPermissions", "plan"]; // read only, edit files, full access, plan
 const MODELS = ["", "opus", "sonnet", "haiku"];
@@ -212,34 +225,6 @@ function claudeStatus() {
     });
   });
 }
-function secrets() { return load("secrets.json", {}); }
-function openaiStatus() { const s = secrets(); return { connected: !!s.openaiKey, keyHint: s.openaiKey ? "…" + s.openaiKey.slice(-4) : "", model: s.openaiModel || "" }; }
-async function openaiFetch(pathname, key, body) {
-  const r = await fetch("https://api.openai.com/v1" + pathname, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message || `OpenAI said ${r.status}`);
-  return j;
-}
-async function openaiModels(key) {
-  const j = await openaiFetch("/models", key);
-  return (j.data || []).map(m => m.id).filter(id => /^(gpt|o\d|chatgpt)/i.test(id) && !/(audio|realtime|tts|transcribe|image|embedding|search|instruct)/i.test(id)).sort().reverse();
-}
-async function runChatGPT(chat, res) {
-  const s = secrets();
-  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
-  const emit = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`);
-  try {
-    if (!s.openaiKey || !s.openaiModel) throw new Error("ChatGPT isn't connected yet. Open Connections and add your OpenAI API key.");
-    const input = chat.messages.filter(m => m.role === "you" || m.role === "claude").slice(-30).map(m => ({ role: m.role === "you" ? "user" : "assistant", content: m.text }));
-    const j = await openaiFetch("/responses", s.openaiKey, { model: s.openaiModel, input });
-    const text = j.output_text || (j.output || []).flatMap(o => o.content || []).filter(c => c.type === "output_text").map(c => c.text).join("\n\n") || "(no reply)";
-    chat.messages.push({ role: "claude", text, tools: [], at: new Date().toISOString() });
-    emit({ type: "text", text });
-  } catch (e) { emit({ type: "error", text: e.message }); }
-  chat.updated = new Date().toISOString(); saveChat(chat);
-  emit({ type: "done" }); res.end();
-}
-
 // ---------- usage limits ----------
 // Two sources: (1) Claude Code's status line, which gets your plan's 5-hour and weekly usage
 // (usage-statusline.js writes it to data/usage.json), and (2) rate-limit events seen in Home Base chats.
@@ -274,7 +259,20 @@ function setTracking(on) {
 
 // ---------- chatting with your own Claude Code ----------
 const running = new Map(); // chatId -> child process
+function stopChild(child) {
+  if (!child) return;
+  if (process.platform === "win32" && child.pid) spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+  else child.kill();
+}
+const ATTACH = path.join(DATA, "attachments");
+const COWORK = `You are helping in "Cowork" mode: everyday work, not programming. The person may not be technical.
+Help with things like writing and editing documents, planning, research, summarising files, organising folders and making spreadsheets.
+Answer in plain, friendly language, keep it short, and avoid code unless they ask for it. When you create or change files, say where they are.`;
 function runClaude(chat, prompt, res) {
+  // attachments: saved files Claude reads with its Read tool (images too)
+  const att = (chat.messages[chat.messages.length - 1]?.files_in || []).filter(f => inside(ATTACH, f) && fs.existsSync(f));
+  if (att.length) prompt += `\n\nI attached ${att.length > 1 ? "these files" : "this file"}. Read ${att.length > 1 ? "them" : "it"} first:\n` + att.map(f => "- " + f).join("\n");
+  if (chat.style === "cowork" && !chat.sessionId) prompt = COWORK + "\n\n---\n\n" + prompt;
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", chat.mode];
   if (chat.sessionId && UUID.test(chat.sessionId)) args.push("--resume", chat.sessionId);
   if (MODELS.includes(chat.model) && chat.model) args.push("--model", chat.model);
@@ -288,9 +286,10 @@ function runClaude(chat, prompt, res) {
     res.write(`data: ${JSON.stringify({ type: "error", text: `The project folder "${folder}" doesn't exist on this PC. Fix it on the Projects page.` })}\n\n`);
     res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`); chat.messages.pop(); saveChat(chat); return res.end();
   }
-  const cwd = folder || os.homedir();
+  const cwd = folder || (chat.style === "cowork" && fs.existsSync(path.join(os.homedir(), "Documents")) ? path.join(os.homedir(), "Documents") : os.homedir());
   // let Claude also write to its own memory/knowledge folder and the project's extra folders
-  for (const d of [CLAUDE_DIR, ...extraDirs(proj)]) if (safeDir(d) && path.resolve(d) !== path.resolve(cwd)) args.push("--add-dir", d);
+  const chatAttach = path.join(ATTACH, chat.id);
+  for (const d of [CLAUDE_DIR, ...extraDirs(proj), chatAttach]) if (safeDir(d) && path.resolve(d) !== path.resolve(cwd)) args.push("--add-dir", d);
   const win = process.platform === "win32";
   const q = a => (win && /\s/.test(a) ? `"${a}"` : a); // shell:true on Windows joins args, so quote paths with spaces
   const child = spawn(process.env.CLAUDE_BIN || "claude", win ? args.map(q) : args, { cwd, shell: win, env: process.env, windowsHide: true });
@@ -390,8 +389,9 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { files, total: all.reduce((n, x) => n + x.total, 0), roots });
       }
       if (pm[2] === "/file") {
-        const f = path.resolve(url.searchParams.get("path") || "");
-        if (!roots.some(r => inside(r, f))) return send(res, 403, { error: "That file isn't inside this project's folders." });
+        let f = path.resolve(url.searchParams.get("path") || "");
+        try { f = fs.realpathSync(f); } catch { return send(res, 404, { error: "File not found." }); }
+        if (!roots.some(r => { try { return inside(fs.realpathSync(r), f); } catch { return false; } })) return send(res, 403, { error: "That file isn't inside this project's folders." });
         let st; try { st = fs.statSync(f); } catch { return send(res, 404, { error: "File not found." }); }
         if (!st.isFile()) return send(res, 400, { error: "Not a file." });
         if (!TEXT_EXT.test(f)) return send(res, 200, { path: f, size: st.size, mtime: st.mtimeMs, text: null });
@@ -444,6 +444,10 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "PATCH") { const b = await readBody(req); if ("done" in b) { t.done = !!b.done; t.doneAt = t.done ? new Date().toISOString() : undefined; } if (b.title) t.title = String(b.title).slice(0, 300); if (typeof b.project === "string") t.project = b.project.slice(0, 80); save("tasks.json", all); return send(res, 200, t); }
     }
 
+    // settings (your name)
+    if (p === "/api/settings" && req.method === "GET") { const st = load("settings.json", {}); return send(res, 200, { name: st.name || "" }); }
+    if (p === "/api/settings" && req.method === "PUT") { const b = await readBody(req); const st = load("settings.json", {}); st.name = String(b.name || "").trim().slice(0, 40); save("settings.json", st); return send(res, 200, { name: st.name }); }
+
     // usage
     // versions & updates (only when started by HomeBase.exe)
     if (p === "/api/versions" && req.method === "GET") { const U = global.HOMEBASE_UPDATER; return send(res, 200, U ? { managed: true, ...U.info() } : { managed: false, current: VERSION, versions: [VERSION] }); }
@@ -465,7 +469,7 @@ const server = http.createServer(async (req, res) => {
     const aj = p.match(/^\/api\/agents\/([\w.-]+)\/(job|stop)$/);
     if (aj && req.method === "POST") {
       const agent = listAgents().items.find(a => a.name === aj[1]); if (!agent) return send(res, 404, { error: "no such agent" });
-      if (aj[2] === "stop") { const c = chats().find(x => x.agent === agent.name && running.has(x.id)); if (c) running.get(c.id).kill(); return send(res, 200, { ok: true }); }
+      if (aj[2] === "stop") { const c = chats().find(x => x.agent === agent.name && running.has(x.id)); if (c) stopChild(running.get(c.id)); return send(res, 200, { ok: true }); }
       const b = await readBody(req); const text = String(b.text || "").trim().slice(0, 20000);
       if (!text) return send(res, 400, { error: "Write the job first." });
       const projectId = /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "";
@@ -491,38 +495,44 @@ const server = http.createServer(async (req, res) => {
     }
 
     // connections
-    if (p === "/api/connections" && req.method === "GET") return send(res, 200, { claude: await claudeStatus(), openai: openaiStatus() });
-    if (p === "/api/connections/openai" && req.method === "POST") {
-      const b = await readBody(req); const s = secrets();
-      const key = typeof b.key === "string" && b.key.trim() ? b.key.trim() : s.openaiKey;
-      if (!key || !/^sk-[\w-]{20,}$/.test(key)) return send(res, 400, { error: "That doesn't look like an OpenAI API key (it starts with sk-)." });
-      const models = await openaiModels(key).catch(e => { throw new Error("Couldn't connect: " + e.message); });
-      s.openaiKey = key; s.openaiModel = models.includes(b.model) ? b.model : (models.includes(s.openaiModel) ? s.openaiModel : models[0] || "");
-      save("secrets.json", s); return send(res, 200, { ...openaiStatus(), models });
-    }
-    if (p === "/api/connections/openai" && req.method === "DELETE") { const s = secrets(); delete s.openaiKey; delete s.openaiModel; save("secrets.json", s); return send(res, 200, openaiStatus()); }
-
+    if (p === "/api/connections" && req.method === "GET") return send(res, 200, { claude: await claudeStatus() });
     // chats
-    if (p === "/api/chats" && req.method === "GET") return send(res, 200, chats().map(c => ({ id: c.id, title: c.title, engine: c.engine || "claude", updated: c.updated, cwd: c.cwd, projectId: c.projectId || "", mode: c.mode, agent: c.agent || "", busy: running.has(c.id) })));
+    if (p === "/api/chats" && req.method === "GET") {
+      const q = String(url.searchParams.get("q") || "").toLowerCase().slice(0, 100);
+      const list = q ? chats().filter(c => (c.title || "").toLowerCase().includes(q) || c.messages.some(m => String(m.text || "").toLowerCase().includes(q))) : chats();
+      return send(res, 200, list.map(c => ({ style: c.style || "code", id: c.id, title: c.title, engine: c.engine || "claude", updated: c.updated, cwd: c.cwd, projectId: c.projectId || "", mode: c.mode, agent: c.agent || "", busy: running.has(c.id) })));
+    }
     if (p === "/api/chats" && req.method === "POST") {
       const b = await readBody(req);
-      const chat = { id: id(), engine: b.engine === "chatgpt" ? "chatgpt" : "claude", title: String(b.title || "New chat").slice(0, 80), cwd: String(b.cwd || "").slice(0, 500), mode: MODES.includes(b.mode) ? b.mode : "acceptEdits", model: MODELS.includes(b.model) ? b.model : "", projectId: /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "", sessionId: "", messages: [], updated: new Date().toISOString() };
+      const chat = { id: id(), engine: "claude", style: b.style === "cowork" ? "cowork" : "code", title: String(b.title || "New chat").slice(0, 80), cwd: String(b.cwd || "").slice(0, 500), mode: MODES.includes(b.mode) ? b.mode : "acceptEdits", model: MODELS.includes(b.model) ? b.model : "", projectId: /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "", sessionId: "", messages: [], updated: new Date().toISOString() };
       saveChat(chat); return send(res, 200, chat);
     }
-    const cm = p.match(/^\/api\/chats\/([0-9a-f]{12})(\/send|\/stop)?$/);
+    const cm = p.match(/^\/api\/chats\/([0-9a-f]{12})(\/send|\/stop|\/attach)?$/);
     if (cm) {
       const chat = chats().find(c => c.id === cm[1]); if (!chat) return send(res, 404, { error: "no chat" });
       if (!cm[2] && req.method === "GET") return send(res, 200, { ...chat, busy: running.has(chat.id) });
-      if (!cm[2] && req.method === "DELETE") { save("chats.json", chats().filter(c => c.id !== chat.id)); return send(res, 200, { ok: true }); }
-      if (!cm[2] && req.method === "PATCH") { const b = await readBody(req); if (MODES.includes(b.mode)) chat.mode = b.mode; if (MODELS.includes(b.model)) chat.model = b.model; if (typeof b.projectId === "string" && (b.projectId === "" || /^[0-9a-f]{12}$/.test(b.projectId))) { if (b.projectId !== chat.projectId) chat.sessionId = ""; chat.projectId = b.projectId; } if (typeof b.cwd === "string") chat.cwd = b.cwd.slice(0, 500); if (b.title) chat.title = String(b.title).slice(0, 80); saveChat(chat); return send(res, 200, chat); }
-      if (cm[2] === "/stop") { running.get(chat.id)?.kill(); return send(res, 200, { ok: true }); }
+      if (!cm[2] && req.method === "DELETE") { save("chats.json", chats().filter(c => c.id !== chat.id)); fs.rmSync(path.join(ATTACH, chat.id), { recursive: true, force: true }); return send(res, 200, { ok: true }); }
+      if (!cm[2] && req.method === "PATCH") { const b = await readBody(req); if (MODES.includes(b.mode)) chat.mode = b.mode; if (b.style === "code" || b.style === "cowork") { if (b.style !== chat.style) chat.sessionId = ""; chat.style = b.style; } if (MODELS.includes(b.model)) chat.model = b.model; if (typeof b.projectId === "string" && (b.projectId === "" || /^[0-9a-f]{12}$/.test(b.projectId))) { if (b.projectId !== chat.projectId) chat.sessionId = ""; chat.projectId = b.projectId; } if (typeof b.cwd === "string") chat.cwd = b.cwd.slice(0, 500); if (b.title) chat.title = String(b.title).slice(0, 80); saveChat(chat); return send(res, 200, chat); }
+      if (cm[2] === "/attach" && req.method === "POST") {
+        const b = await readBody(req, 26e6); // up to ~19 MB per file (sent as base64)
+        const name = String(b.name || "file").replace(/[^\w.\- ()]/g, "_").replace(/^\.+/, "").slice(-80) || "file";
+        const data = Buffer.from(String(b.data || ""), "base64");
+        if (!data.length) return send(res, 400, { error: "That file is empty." });
+        if (data.length > 19e6) return send(res, 400, { error: "That file is too big (max 19 MB)." });
+        const dir = path.join(ATTACH, chat.id); fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, Date.now().toString(36) + "-" + name);
+        fs.writeFileSync(file, data);
+        return send(res, 200, { path: file, name, size: data.length });
+      }
+      if (cm[2] === "/stop") { stopChild(running.get(chat.id)); return send(res, 200, { ok: true }); }
       if (cm[2] === "/send" && req.method === "POST") {
         if (running.has(chat.id)) return send(res, 409, { error: "Claude is still answering in this chat" });
-        const b = await readBody(req); const text = String(b.text || "").trim().slice(0, 20000);
-        if (!text) return send(res, 400, { error: "empty message" });
+        const b = await readBody(req); let text = String(b.text || "").trim().slice(0, 20000);
+        const filesIn = (Array.isArray(b.files) ? b.files : []).map(String).filter(f => inside(path.join(ATTACH, chat.id), path.resolve(f)) && fs.existsSync(f)).slice(0, 10);
+        if (!text && !filesIn.length) return send(res, 400, { error: "empty message" });
         if (!chat.messages.length && chat.title === "New chat") chat.title = text.slice(0, 60);
-        chat.messages.push({ role: "you", text, at: new Date().toISOString() });
-        if (chat.engine === "chatgpt") { running.set(chat.id, { kill() {} }); return runChatGPT(chat, res).finally(() => running.delete(chat.id)); }
+        if (!text) text = "Have a look at the attached file" + (filesIn.length > 1 ? "s." : ".");
+        chat.messages.push({ role: "you", text, at: new Date().toISOString(), ...(filesIn.length ? { files_in: filesIn } : {}) });
         return runClaude(chat, text, res);
       }
     }

@@ -303,6 +303,27 @@ pre.fileview{white-space:pre;overflow:auto;max-height:60vh;background:var(--sunk
 @media (prefers-reduced-motion:reduce){.bob{animation:none}}
 .empty img{display:block;width:84px;height:84px;margin:0 auto 10px;object-fit:contain}
 @media (max-width:760px){.hicon{width:40px;height:40px}}
+/* v1.1 chat */
+.chatsearch{margin-bottom:6px;width:100%}
+.msg .acts{display:flex;gap:4px;margin-top:8px;white-space:normal}
+.msg .acts button{all:unset;cursor:pointer;font-size:12px;color:var(--soft);padding:3px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card)}
+.msg .acts button:hover{color:var(--ink);background:var(--sunk)}
+.msg.you .acts{justify-content:flex-end}
+pre.code{position:relative}
+pre.code .cp{position:absolute;top:6px;right:6px;all:unset;cursor:pointer;font:600 11px Inter,sans-serif;padding:3px 8px;border-radius:6px;background:#ffffff1a;color:#cbd5e1;position:absolute;top:6px;right:6px}
+.attach{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px}
+.attach:empty{display:none}
+.achip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);white-space:normal}
+.achip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.achip button{all:unset;cursor:pointer;color:var(--soft);font-weight:700;padding:0 2px}
+.msg.you .achip{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:inherit}
+.msg .achip{margin:6px 6px 0 0}
+.chatpane.drag{outline:2px dashed var(--blue);outline-offset:-6px}
+.stylepick{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.stylepick button{all:unset;cursor:pointer;padding:7px 12px;font-size:13px}
+.stylepick button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.me{cursor:pointer}
+ol.md,ul.md{margin:4px 0;padding-left:22px;white-space:normal}
 </style>
 <style>
 /* voice */
@@ -359,7 +380,7 @@ div.agentcard .h{cursor:pointer}
     <button data-v="connections"><svg class="i"><use href="#i-plug"/></svg>Connections</button>
     <button data-v="versions"><svg class="i"><use href="#i-sync"/></svg>Versions<span class="count" id="updCount" hidden>new</span></button>
   </nav>
-  <div class="me"><div class="av">D</div><div>Dany<small>Private · your devices only<span id="verTag"></span></small></div></div>
+  <div class="me" id="meBox" title="Click to change your name"><div class="av" id="meAv">🙂</div><div><span id="meName">You</span><small>Private · your devices only<span id="verTag"></span></small></div></div>
 </aside>
 <main>
   <!-- OVERVIEW -->
@@ -394,10 +415,11 @@ div.agentcard .h{cursor:pointer}
   <!-- CHAT -->
   <section class="view" id="chat">
     <div class="chatwrap">
-      <div class="card chatlist"><button class="btn" id="newChat" style="justify-content:center;margin-bottom:6px"><svg class="i"><use href="#i-plus"/></svg>New chat</button><div id="chatList"></div></div>
+      <div class="card chatlist"><button class="btn" id="newChat" style="justify-content:center;margin-bottom:6px"><svg class="i"><use href="#i-plus"/></svg>New chat</button><input id="chatSearch" class="chatsearch" type="search" placeholder="Search chats…" aria-label="Search chats"><div id="chatList"></div></div>
       <div class="card chatpane">
         <div class="chatbar">
           <input id="chatTitle" class="titlein" aria-label="Chat name" placeholder="New chat">
+          <div class="stylepick" role="group" aria-label="Chat style"><button type="button" data-style="code" aria-pressed="true" title="Code: build and fix your projects">Code</button><button type="button" data-style="cowork" aria-pressed="false" title="Cowork: everyday tasks like writing, planning, research and organising files">Cowork</button></div>
           <label class="fld">Project<select id="projIn"></select></label>
           <label class="fld">Claude may<select id="modeIn"><option value="acceptEdits">Edit files</option><option value="bypassPermissions">Full access (edit + run commands)</option><option value="default">Read only</option><option value="plan">Plan only</option></select></label>
           <label class="fld">Model<select id="modelIn"><option value="">Default</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
@@ -406,7 +428,8 @@ div.agentcard .h{cursor:pointer}
         <div class="msgs" id="msgs"></div>
         <div class="filesbar" id="filesBar" hidden></div>
         <div class="agentpick" id="agentPick"></div>
-        <form class="composer" id="sendForm"><textarea id="sendIn" placeholder="Message Claude Code… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea><button type="button" class="btn ghost mic" data-mic="send" title="Talk instead of typing" aria-label="Talk instead of typing" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn" id="sendBtn">Send</button><button type="button" class="btn danger" id="stopBtn" hidden>Stop</button></form>
+        <div class="attach" id="attachList"></div>
+        <form class="composer" id="sendForm"><input type="file" id="fileIn" multiple hidden><button type="button" class="btn ghost" id="attachBtn" title="Attach files or pictures" aria-label="Attach files or pictures"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10.5 18a2 2 0 0 1-3-3l7.5-7.5"/></svg></button><textarea id="sendIn" placeholder="Message Claude Code… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea><button type="button" class="btn ghost mic" data-mic="send" title="Talk instead of typing" aria-label="Talk instead of typing" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="btn" id="sendBtn">Send</button><button type="button" class="btn danger" id="stopBtn" hidden>Stop</button></form>
         <div class="voicebar"><span class="live" id="liveText" hidden></span><label data-voiceopt hidden><input type="checkbox" id="autoSend"> Send when I stop talking</label><label data-speakopt hidden><input type="checkbox" id="readAloud"> Read replies aloud</label></div>
       </div>
     </div>
@@ -536,9 +559,9 @@ const mascot = (n, msg) => `<div class="empty"><img src="/icons/blobs/${n}.png" 
 function md(t) {
   const parts = String(t).split(/```/);
   return parts.map((p, i) => {
-    if (i % 2) { const nl = p.indexOf("\n"); const code = nl >= 0 ? p.slice(nl + 1) : p; return `<pre class="code"><code>${esc(code.replace(/\n$/, ""))}</code></pre>`; }
+    if (i % 2) { const nl = p.indexOf("\n"); const code = nl >= 0 ? p.slice(nl + 1) : p; return `<pre class="code"><button type="button" class="cp">Copy</button><code>${esc(code.replace(/\n$/, ""))}</code></pre>`; }
     return esc(p).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-      .replace(/^#{1,4} (.+)$/gm, "<b class='h'>$1</b>").replace(/^[-*] (.+)$/gm, "• $1")
+      .replace(/^#{1,4} (.+)$/gm, "<b class='h'>$1</b>").replace(/^[-*] (.+)$/gm, "• $1").replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<i>$2</i>")
       .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }).join("");
 }
@@ -559,7 +582,8 @@ function show(v) {
 $$("aside nav button").forEach(b => b.onclick = () => show(b.dataset.v));
 document.addEventListener("click", e => { const g = e.target.closest("[data-goto]"); if (g) { if (g.hasAttribute("data-newchat")) current = null; show(g.dataset.goto); } });
 const hr = new Date().getHours();
-$("#hello").textContent = (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + ", Dany";
+const greet = name => $("#hello").textContent = (hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening") + (name ? ", " + name : "");
+greet("");
 $("#date").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 function seg(group, attr, cb) { $$(group + " button").forEach(b => b.onclick = () => { $$(group + " button").forEach(x => x.setAttribute("aria-pressed", x === b)); cb(b.dataset[attr]); }); }
 function fillProjSelect(sel, value, none = "No project (home folder)") {
@@ -726,9 +750,10 @@ $("#quickIn").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preve
 
 // ----- chat -----
 async function loadChats() {
-  const list = await api("/api/chats");
+  const q = $("#chatSearch")?.value.trim() || "";
+  const list = await api("/api/chats" + (q ? "?q=" + encodeURIComponent(q) : ""));
   const busy = list.filter(c => c.busy).length; $("#busyCount").hidden = !busy; $("#busyCount").textContent = busy;
-  $("#chatList").innerHTML = list.length ? list.map(c => `<button data-cid="${c.id}" ${current?.id === c.id ? "aria-current" : ""} title="${esc(c.title)}"><span class="cdot ${c.busy ? "busy" : ""}"></span><span class="ct"><span>${esc(c.title)}</span><small>${esc(projName(c.projectId) || "No project")}</small></span></button>`).join("") : mascot("blob-03", "No chats yet.");
+  $("#chatList").innerHTML = list.length ? list.map(c => `<button data-cid="${c.id}" ${current?.id === c.id ? "aria-current" : ""} title="${esc(c.title)}"><span class="cdot ${c.busy ? "busy" : ""}"></span><span class="ct"><span>${esc(c.title)}</span><small>${c.style === "cowork" ? "Cowork · " : ""}${esc(projName(c.projectId) || "No project")}</small></span></button>`).join("") : mascot("blob-03", q ? "No chats match that search." : "No chats yet.");
   $$("#chatList [data-cid]").forEach(b => b.onclick = () => openChat(b.dataset.cid));
   $("#recentChats").innerHTML = list.slice(0, 4).map(c => `<button class="mrow linkrow" data-open="${c.id}"><span class="cdot ${c.busy ? "busy" : ""}"></span><div style="flex:1;min-width:0;text-align:left"><b>${esc(c.title)}</b><div class="muted">${esc(projName(c.projectId) || "No project")}</div></div></button>`).join("") || `<p class="muted">No chats yet.</p>`;
   $$("[data-open]").forEach(b => b.onclick = () => { show("chat"); openChat(b.dataset.open); });
@@ -736,19 +761,19 @@ async function loadChats() {
 function blankChat() {
   current = null; $("#chatTitle").value = ""; fillProjSelect($("#projIn"), PROJECTS.find(p => p.folderOk)?.id || ""); $("#modeIn").value = "acceptEdits"; $("#modelIn").value = "";
   $("#msgs").innerHTML = `<div class="empty" style="margin:auto;max-width:520px"><img src="/icons/blobs/blob-03.png" alt="">Pick a project above, then tell Claude what to do. With <b>Edit files</b> it changes your project's files directly. Pick <b>Full access</b> if it also needs to run commands.</div>`;
-  $("#filesBar").hidden = true; renderAgentPick();
+  $("#filesBar").hidden = true; renderAgentPick(); setStyle(STYLE, false);
 }
 async function openChat(id) { current = await api("/api/chats/" + id); fillBar(); renderMsgs(); loadChats(); }
 function fillBar() {
   $("#chatTitle").value = current.title === "New chat" ? "" : current.title;
-  fillProjSelect($("#projIn"), current.projectId); $("#modeIn").value = current.mode || "acceptEdits"; $("#modelIn").value = current.model || "";
+  fillProjSelect($("#projIn"), current.projectId); $("#modeIn").value = current.mode || "acceptEdits"; $("#modelIn").value = current.model || ""; setStyle(current.style || "code", false);
   setBusy(!!current.busy);
 }
 function renderMsgs() {
   $("#msgs").innerHTML = ""; const files = [];
-  current.messages.forEach(m => { addMsg(m.role, m.text, m.tools); (m.files || []).forEach(f => files.includes(f) || files.push(f)); });
+  current.messages.forEach(m => { addMsg(m.role, m.text, m.tools, m.files_in); (m.files || []).forEach(f => files.includes(f) || files.push(f)); });
   if (!current.messages.length) $("#msgs").innerHTML = `<div class="msg note">${projName(current.projectId) ? `Working in <b>${esc(projName(current.projectId))}</b>.` : "No project picked, so Claude works in your home folder."} Tell Claude what to do.</div>`;
-  showFiles(files); renderAgentPick();
+  showFiles(files); renderAgentPick(); markLast();
   const last = current.messages[current.messages.length - 1]; if (last?.denied?.length && !current.busy) showDenied(last.denied);
 }
 $("#filesBar").onclick = e => { const c = e.target.closest(".fchip"); if (c && current) previewFile(current.projectId, c.title); };
@@ -759,14 +784,16 @@ function showDenied(tools = []) {
   $("#msgs").append(d); $("#msgs").scrollTop = $("#msgs").scrollHeight;
 }
 function showFiles(files) { $("#filesBar").hidden = !files.length; $("#filesBar").innerHTML = `<b>Files changed</b>` + files.map(f => `<span class="fchip" title="${esc(f)}">${esc(f.split(/[\\/]/).pop())}</span>`).join(""); }
-function addMsg(role, text, tools = []) {
-  const d = document.createElement("div"); d.className = "msg " + role;
-  d.innerHTML = ((tools || []).length ? `<details class="tools"><summary>${tools.length} step${tools.length > 1 ? "s" : ""}</summary>${tools.map(t => `<div class="tool"><b>${esc(t.tool)}</b> ${esc(t.text)}</div>`).join("")}</details>` : "") + `<div class="t">${role === "claude" ? md(text) : esc(text)}</div>`;
+function addMsg(role, text, tools = [], filesIn = []) {
+  const d = document.createElement("div"); d.className = "msg " + role; d._text = text;
+  d.innerHTML = ((tools || []).length ? `<details class="tools"><summary>${tools.length} step${tools.length > 1 ? "s" : ""}</summary>${tools.map(t => `<div class="tool"><b>${esc(t.tool)}</b> ${esc(t.text)}</div>`).join("")}</details>` : "") + `<div class="t">${role === "claude" ? md(text) : esc(text)}</div>`
+    + (filesIn || []).map(f => `<span class="achip">📎 ${esc(String(f).split(/[\\/]/).pop().replace(/^[a-z0-9]+-/, ""))}</span>`).join("")
+    + (role === "claude" || role === "you" ? `<div class="acts">${role === "claude" ? `<button type="button" data-act="copy">Copy</button><button type="button" data-act="retry" hidden>Try again</button>` : `<button type="button" data-act="edit" hidden>Edit</button>`}</div>` : "");
   if (role === "claude" && TTS) addSay(d);
   const box = $("#msgs"); box.querySelector(".note:only-child,.empty")?.remove(); box.append(d); box.scrollTop = box.scrollHeight; return d;
 }
 async function newChat(o = {}) {
-  current = await api("/api/chats", { method: "POST", body: JSON.stringify({ engine: "claude", title: o.title, projectId: o.projectId ?? $("#projIn").value, mode: o.mode || $("#modeIn").value || "acceptEdits", model: o.model ?? $("#modelIn").value }) });
+  current = await api("/api/chats", { method: "POST", body: JSON.stringify({ engine: "claude", style: o.style || STYLE, title: o.title, projectId: o.projectId ?? $("#projIn").value, mode: o.mode || $("#modeIn").value || "acceptEdits", model: o.model ?? $("#modelIn").value }) });
   fillBar(); renderMsgs(); loadChats(); return current;
 }
 const patch = b => current && api("/api/chats/" + current.id, { method: "PATCH", body: JSON.stringify(b) }).then(c => { current = c; loadChats(); });
@@ -778,7 +805,7 @@ $("#chatTitle").onchange = () => patch({ title: $("#chatTitle").value.trim() || 
 $("#delChat").onclick = async () => { if (!current || !confirm("Delete this chat?")) return; await api("/api/chats/" + current.id, { method: "DELETE" }); blankChat(); loadChats(); };
 $("#stopBtn").onclick = () => current && api(`/api/chats/${current.id}/stop`, { method: "POST" });
 $("#sendIn").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#sendForm").requestSubmit(); } };
-$("#sendForm").onsubmit = e => { e.preventDefault(); const v = $("#sendIn").value.trim(); if (v) { $("#sendIn").value = ""; send(v); } };
+$("#sendForm").onsubmit = e => { e.preventDefault(); const v = $("#sendIn").value.trim(); if (v || ATTACH.length) { $("#sendIn").value = ""; send(v); } };
 function setBusy(b) { $("#sendBtn").hidden = b; $("#stopBtn").hidden = !b; }
 function renderAgentPick() {
   $("#agentPick").innerHTML = AGENTS.length ? `<span class="muted">Ask an agent:</span>` + AGENTS.map(a => `<button type="button" data-ag="${esc(a.name)}" data-role="${esc(a.role)}">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : ""}${esc(a.title)}</button>`).join("") : "";
@@ -786,13 +813,18 @@ function renderAgentPick() {
 }
 async function send(text) {
   if (!current) await newChat({});
-  if (current.title === "New chat" && !$("#chatTitle").value) $("#chatTitle").value = text.slice(0, 60);
-  addMsg("you", text);
+  const pending = ATTACH.splice(0); renderAttach();
+  if (!text && !pending.length) return;
+  if (current.title === "New chat" && !$("#chatTitle").value) $("#chatTitle").value = (text || pending[0]?.name || "").slice(0, 60);
+  let filesIn = [];
+  try { for (const a of pending) filesIn.push((await api(`/api/chats/${current.id}/attach`, { method: "POST", body: JSON.stringify({ name: a.name, data: a.data }) })).path); }
+  catch (err) { addMsg("err", "Couldn't attach a file: " + err.message); return; }
+  addMsg("you", text || "(attached files)", [], filesIn);
   const bubble = addMsg("claude", ""), tEl = bubble.querySelector(".t"); tEl.innerHTML = `<span class="typing"><img class="bob" src="/icons/blobs/blob-08.png" alt="">Claude is working…</span>`;
   let got = "", steps = 0, details = null; const files = [...$$("#filesBar .fchip")].map(x => x.title);
   setBusy(true);
   try {
-    const r = await fetch(`/api/chats/${current.id}/send`, { method: "POST", headers: { "Content-Type": "application/json", "X-Home-Token": TOKEN }, body: JSON.stringify({ text }) });
+    const r = await fetch(`/api/chats/${current.id}/send`, { method: "POST", headers: { "Content-Type": "application/json", "X-Home-Token": TOKEN }, body: JSON.stringify({ text, files: filesIn }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
@@ -818,8 +850,67 @@ async function send(text) {
   if (!got && !details) bubble.remove(); else if (!got) tEl.textContent = "(done)";
   if (got && TTS && $("#readAloud").checked) speak(bubble);
   if (details) details.querySelector("summary").textContent = `${steps} step${steps > 1 ? "s" : ""}`;
-  setBusy(false); loadChats(); loadFilesToday();
+  setBusy(false); markLast(); loadChats(); loadFilesToday();
 }
+// ----- v1.1: Code / Cowork, attachments, copy / edit / try again, search, your name -----
+let STYLE = localStorage.getItem("hb-style") === "cowork" ? "cowork" : "code";
+const ATTACH = [];
+function setStyle(st, save = true) {
+  $$(".stylepick [data-style]").forEach(b => b.setAttribute("aria-pressed", b.dataset.style === st));
+  $("#sendIn").placeholder = st === "cowork" ? "Ask for help with anything: writing, planning, research, files… (Enter to send)" : "Message Claude Code… (Enter to send, Shift+Enter for a new line)";
+  if (!save) return;
+  STYLE = st; localStorage.setItem("hb-style", st);
+  if (current) patch({ style: st });
+}
+$$(".stylepick [data-style]").forEach(b => b.onclick = () => setStyle(b.dataset.style));
+function renderAttach() {
+  $("#attachList").innerHTML = ATTACH.map((a, i) => `<span class="achip">${a.type.startsWith("image/") ? `<img src="${a.url}" alt="">` : "📎"} ${esc(a.name)} <button type="button" data-rm="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $$("#attachList [data-rm]").forEach(b => b.onclick = () => { ATTACH.splice(+b.dataset.rm, 1); renderAttach(); });
+}
+function addFiles(list) {
+  for (const f of [...list].slice(0, 10)) {
+    if (f.size > 19e6) { addMsg("err", `${f.name} is too big (max 19 MB).`); continue; }
+    const r = new FileReader();
+    r.onload = () => { const url = String(r.result); ATTACH.push({ name: f.name || "pasted-image.png", type: f.type || "", url: f.type.startsWith("image/") ? url : "", data: url.slice(url.indexOf(",") + 1) }); renderAttach(); };
+    r.readAsDataURL(f);
+  }
+}
+$("#attachBtn").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+$("#sendIn").addEventListener("paste", e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addFiles(files); } });
+const pane = $(".chatpane");
+pane.addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); pane.classList.add("drag"); } });
+pane.addEventListener("dragleave", e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove("drag"); });
+pane.addEventListener("drop", e => { e.preventDefault(); pane.classList.remove("drag"); addFiles(e.dataTransfer.files); });
+// only the newest message gets Edit / Try again
+function markLast() {
+  const msgs = $$("#msgs .msg.you, #msgs .msg.claude");
+  $$("#msgs [data-act=retry], #msgs [data-act=edit]").forEach(b => b.hidden = true);
+  const lastYou = [...msgs].reverse().find(m => m.classList.contains("you")), lastClaude = [...msgs].reverse().find(m => m.classList.contains("claude"));
+  if (lastYou) lastYou.querySelector("[data-act=edit]")?.removeAttribute("hidden");
+  if (lastClaude && msgs[msgs.length - 1] === lastClaude) lastClaude.querySelector("[data-act=retry]")?.removeAttribute("hidden");
+}
+const copyText = (t, btn) => navigator.clipboard?.writeText(t).then(() => { const o = btn.textContent; btn.textContent = "Copied"; setTimeout(() => btn.textContent = o, 1200); });
+$("#msgs").addEventListener("click", e => {
+  const cp = e.target.closest("pre.code .cp"); if (cp) return copyText(cp.nextElementSibling.textContent, cp);
+  const b = e.target.closest("[data-act]"); if (!b) return; const m = b.closest(".msg");
+  if (b.dataset.act === "copy") return copyText(m._text || m.querySelector(".t").innerText, b);
+  if ($("#stopBtn").hidden === false) return; // Claude is still answering
+  const lastYou = [...$$("#msgs .msg.you")].pop();
+  if (b.dataset.act === "edit") { $("#sendIn").value = m._text || ""; $("#sendIn").focus(); }
+  if (b.dataset.act === "retry" && lastYou) send("Please try that again and give me a different, better answer to my last message:\n\n" + (lastYou._text || ""));
+});
+let searchT; $("#chatSearch").oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadChats, 250); };
+// your name (shown on the Overview and in the corner)
+async function loadMe() {
+  const st = await api("/api/settings").catch(() => ({ name: "" }));
+  $("#meName").textContent = st.name || "You"; $("#meAv").textContent = st.name ? st.name[0].toUpperCase() : "🙂"; greet(st.name);
+}
+$("#meBox").onclick = async () => {
+  const name = prompt("What should Home Base call you? (leave empty for no name)", $("#meName").textContent === "You" ? "" : $("#meName").textContent);
+  if (name === null) return; await api("/api/settings", { method: "PUT", body: JSON.stringify({ name }) }); loadMe();
+};
+
 async function loadFilesToday() {
   const list = await api("/api/chats"); const today = new Date().toDateString(); let n = 0;
   for (const c of list.filter(c => new Date(c.updated).toDateString() === today).slice(0, 15)) { const full = await api("/api/chats/" + c.id); const set = new Set(); full.messages.forEach(m => (m.files || []).forEach(f => set.add(f))); n += set.size; }
@@ -892,8 +983,9 @@ async function loadVersions() {
   if (!$("#versions").classList.contains("on")) return;
   if (!VER.managed) {
     $("#verNow").innerHTML = `<h3>Version ${esc(running)}</h3><p class="muted" style="margin:0">This copy was started the old way. Open Home Base with <b>HomeBase.exe</b> to get automatic updates and saved versions.</p>`;
-    $("#verList").innerHTML = ""; $("#verRepo").innerHTML = ""; return;
+    $("#verList").innerHTML = ""; $("#verRepo").innerHTML = ""; $("#verList").hidden = $("#verRepo").hidden = true; return;
   }
+  $("#verList").hidden = $("#verRepo").hidden = false;
   $("#verNow").innerHTML = `<h3>You're on version ${esc(running)}</h3><span class="muted">Last checked: ${esc(when(st.lastCheck))}${st.latest ? ` · newest on GitHub: v${esc(st.latest)}` : ""}</span>
     ${st.error ? `<p class="muted" style="margin:0">⚠ ${esc(st.error)}</p>` : ""}
     ${VER.current !== running ? `<p style="margin:0"><b>Version ${esc(VER.current)} is ready.</b> Restart Home Base to start using it.</p>` : ""}
@@ -1015,7 +1107,7 @@ setInterval(() => { if ($("#chat").classList.contains("on") || $("#overview").cl
 
 (async () => {
   ICONS = await api("/api/icons").catch(() => []);
-  loadVersions(); setInterval(loadVersions, 10 * 60e3);
+  loadVersions(); setInterval(loadVersions, 10 * 60e3); loadMe();
   await loadProjects(); await loadAgents();
   loadTasks(); loadChats(); loadUsage(); loadFilesToday(); blankChat();
 })();

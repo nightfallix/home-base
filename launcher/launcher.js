@@ -98,6 +98,9 @@ async function checkForUpdate({ install = config().auto } = {}) {
       if (!install) return st;
       const zip = path.join(DL, asset.name.replace(/[^\w.-]/g, "_"));
       await get(asset.browser_download_url, { file: zip });
+      // GitHub publishes a SHA-256 for each release file; refuse the update if the download doesn't match
+      const want = String(asset.digest || "").replace(/^sha256:/i, "").toLowerCase();
+      if (want) { const got = require("crypto").createHash("sha256").update(fs.readFileSync(zip)).digest("hex"); if (got !== want) { fs.rmSync(zip, { force: true }); throw new Error("the downloaded update didn't match GitHub's checksum, so it wasn't installed"); } }
       const dest = path.join(APPS, v), work = dest + ".tmp";
       fs.rmSync(work, { recursive: true, force: true }); unzip(zip, work);
       fs.rmSync(dest, { recursive: true, force: true }); fs.renameSync(work, dest); fs.rmSync(zip, { force: true });
@@ -139,7 +142,7 @@ async function install() {
   // move data over from the old Documents\HomeBase install (copy, never delete)
   const old = path.join(os.homedir(), "Documents", "HomeBase", "data");
   if (fs.existsSync(old) && !fs.existsSync(path.join(DATA, "projects.json")) && !fs.existsSync(path.join(DATA, "tasks.json"))) {
-    for (const n of fs.readdirSync(old)) { const f = path.join(old, n); if (fs.statSync(f).isFile()) fs.copyFileSync(f, path.join(DATA, n)); }
+    for (const n of fs.readdirSync(old)) { const f = path.join(old, n); if (n !== "secrets.json" && fs.statSync(f).isFile()) fs.copyFileSync(f, path.join(DATA, n)); }
     log("copied data from", old);
   }
   const appData = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
