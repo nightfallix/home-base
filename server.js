@@ -326,6 +326,7 @@ function runClaude(chat, prompt, res) {
     res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`); chat.messages.pop(); saveChat(chat); return res.end();
   }
   const cwd = folder || (chat.style === "cowork" && fs.existsSync(path.join(os.homedir(), "Documents")) ? path.join(os.homedir(), "Documents") : os.homedir());
+  if (chat.engine === "codex") return runCodex(chat, prompt, res, cwd);
   // let Claude also write to its own memory/knowledge folder and the project's extra folders
   const chatAttach = path.join(ATTACH, chat.id);
   for (const d of [CLAUDE_DIR, ...extraDirs(proj), chatAttach]) if (safeDir(d) && path.resolve(d) !== path.resolve(cwd)) args.push("--add-dir", d);
@@ -373,6 +374,160 @@ function runClaude(chat, prompt, res) {
     res.end();
   });
   res.on("close", () => { /* keep running even if the tab closes; reply is saved */ });
+}
+// ---------- ChatGPT Codex (optional second engine) ----------
+// Uses YOUR installed Codex CLI, signed in with your own ChatGPT account. Home Base never sees a password or key.
+function findCodex() {
+  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
+  if (process.platform !== "win32") return "codex";
+  const exts = [".exe", ".cmd", ".bat"];
+  const dirs = String(process.env.PATH || "").split(";").map(d => d.trim().replace(/^"|"$/g, "")).filter(d => d && path.isAbsolute(d));
+  dirs.push(path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "npm"), path.join(os.homedir(), ".local", "bin"));
+  for (const d of dirs) for (const e of exts) { const f = path.join(d, "codex" + e); try { if (fs.statSync(f).isFile()) return f; } catch {} }
+  return "";
+}
+function codexCommand(args) {
+  const bin = findCodex();
+  if (!bin) { const e = new Error("not found"); e.code = "ENOENT"; throw e; }
+  if (process.platform !== "win32" || /\.exe$/i.test(bin)) return [bin, args, { shell: false }];
+  if (/["%^&|<>\r\n]/.test(bin)) throw new Error("The path to the codex command has unusual characters, so Home Base won't run it: " + bin);
+  const q = a => (/[\s()]/.test(a) ? `"${a}"` : a);
+  return [`"${bin}"`, args.map(q), { shell: true }];
+}
+function codexStatus() {
+  return new Promise(resolve => {
+    let ver, login;
+    try { ver = codexCommand(["--version"]); login = codexCommand(["login", "status"]); } catch { return resolve({ installed: false, version: "", signedIn: false, how: "" }); }
+    execFile(ver[0], ver[1], { ...ver[2], timeout: 15000, windowsHide: true }, (err, out) => {
+      if (err) return resolve({ installed: false, version: "", signedIn: false, how: "" });
+      execFile(login[0], login[1], { ...login[2], timeout: 15000, windowsHide: true }, (e2, o2, s2) => {
+        const txt = String(o2 || "") + String(s2 || "");
+        resolve({ installed: true, version: String(out).trim().slice(0, 80), signedIn: !e2 && /logged in/i.test(txt), how: /chatgpt/i.test(txt) ? "ChatGPT account" : /api key/i.test(txt) ? "API key" : "" });
+      });
+    });
+  });
+}
+// opens a normal terminal window on this PC so you can install Codex and sign in yourself (Windows only)
+function openCodexSetup() {
+  if (process.platform !== "win32") throw new Error("Open a terminal and run: npm install -g @openai/codex  then: codex login");
+  const f = path.join(DATA, "codex-setup.cmd");
+  fs.writeFileSync(f, "@echo off\r\ntitle Codex sign-in\r\n" + (findCodex() ? "" : "echo Installing Codex...\r\ncall npm install -g @openai/codex\r\n") + "echo A browser window will open. Choose \"Sign in with ChatGPT\".\r\ncall codex login\r\necho.\r\necho Done. You can close this window and press Check again in Home Base.\r\npause\r\n");
+  spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe"), ["/c", "start", "\"Codex sign-in\"", `"${f}"`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
+}
+const SANDBOX = { default: "read-only", plan: "read-only", acceptEdits: "workspace-write", bypassPermissions: "danger-full-access" };
+function runCodex(chat, prompt, res, cwd) {
+  const args = ["exec", "--json", "--skip-git-repo-check", "--sandbox", SANDBOX[chat.mode] || "workspace-write"];
+  const chatAttach = path.join(ATTACH, chat.id);
+  if (fs.existsSync(chatAttach) && safeDir(chatAttach)) args.push("--add-dir", chatAttach);
+  if (chat.sessionId && /^[\w-]{8,80}$/.test(chat.sessionId)) args.push("resume", chat.sessionId);
+  args.push("-"); // the message itself goes in through stdin, never on the command line
+  const emit = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  let child;
+  try { const [bin, a, o] = codexCommand(args); child = spawn(bin, a, { ...o, cwd, env: process.env, windowsHide: true }); }
+  catch (e) {
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    emit({ type: "error", text: e.code === "ENOENT" ? "Couldn't find Codex. Open Connections and press “Set up Codex”." : e.message }); emit({ type: "done" }); return res.end();
+  }
+  child.stdout.setEncoding("utf8");
+  running.set(chat.id, child);
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+  const reply = { role: "claude", engine: "codex", text: "", tools: [], files: [], at: new Date().toISOString() };
+  let buf = "", errText = "";
+  child.stdin.end(prompt);
+  child.stdout.on("data", d => {
+    buf += d; let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.type === "thread.started" && /^[\w-]{8,80}$/.test(ev.thread_id || "")) chat.sessionId = ev.thread_id;
+      const it = ev.item || {};
+      if (ev.type === "item.started" && it.type === "command_execution") { const t = { tool: "Run", text: String(it.command || "").slice(0, 160) }; reply.tools.push(t); emit({ type: "tool", ...t }); }
+      if (ev.type === "item.completed" && it.type === "file_change") for (const ch of it.changes || []) { const f = ch.path; if (f && !reply.files.includes(f)) { reply.files.push(f); reply.tools.push({ tool: "Edit", text: f }); emit({ type: "tool", tool: "Edit", text: f }); emit({ type: "file", path: f }); } }
+      if (ev.type === "item.completed" && it.type === "web_search") { const t = { tool: "WebSearch", text: String(it.query || "").slice(0, 160) }; reply.tools.push(t); emit({ type: "tool", ...t }); }
+      if (ev.type === "item.completed" && it.type === "agent_message" && it.text) { reply.text += (reply.text ? "\n\n" : "") + it.text; emit({ type: "text", text: it.text }); }
+      if (ev.type === "turn.failed" || ev.type === "error") emit({ type: "error", text: String(ev.error?.message || ev.message || "Codex reported an error.").slice(0, 600) });
+    }
+  });
+  child.stderr.on("data", d => { errText += d; });
+  child.on("error", e => emit({ type: "error", text: e.code === "ENOENT" ? "Couldn't find Codex. Open Connections and press “Set up Codex”." : e.message }));
+  child.on("close", code => {
+    running.delete(chat.id);
+    if (code && !reply.text) { let msg = errText.trim().slice(-600) || `Codex stopped (code ${code}).`; if (/login|auth|sign in|401/i.test(msg)) msg = "Codex isn't signed in. Open Connections and press “Set up Codex”.\n\n" + msg; emit({ type: "error", text: msg }); }
+    if (reply.text || reply.tools.length) chat.messages.push(reply);
+    chat.updated = new Date().toISOString(); saveChat(chat);
+    emit({ type: "done", sessionId: chat.sessionId }); res.end();
+  });
+}
+
+// ---------- live activity: who is working right now ----------
+// Reads the logs Claude Code (and Codex) already keep on this PC, so it also sees sessions started in the
+// terminal or the desktop app's Code tab. It only reads model, folder, time and tool names: never your messages.
+const CODEX_DIR = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+function readEnds(file, size) {
+  let head = "", tail = "";
+  try {
+    const fd = fs.openSync(file, "r");
+    try {
+      const st = fs.fstatSync(fd), hb = Buffer.alloc(Math.min(8192, st.size)); fs.readSync(fd, hb, 0, hb.length, 0); head = hb.toString("utf8");
+      const n = Math.min(size, st.size), tb = Buffer.alloc(n); fs.readSync(fd, tb, 0, n, st.size - n); tail = tb.toString("utf8");
+    } finally { fs.closeSync(fd); }
+  } catch {}
+  const lines = s => s.split("\n").map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  return { head: lines(head), tail: lines(tail) };
+}
+const family = m => (/fable/i.test(m) ? "fable" : /opus/i.test(m) ? "opus" : /sonnet/i.test(m) ? "sonnet" : /haiku/i.test(m) ? "haiku" : /gpt|codex|o\d/i.test(m) ? "codex" : "");
+function projectFor(cwd) {
+  if (!cwd) return { name: "", projectId: "" };
+  const norm = p => path.resolve(p).toLowerCase().replace(/[\\/]+$/, "");
+  const c = norm(cwd);
+  for (const p of projects()) if (p.folder) { const f = norm(p.folder); if (c === f || c.startsWith(f + path.sep)) return { name: p.name, projectId: p.id }; }
+  return { name: path.basename(cwd) || cwd, projectId: "" };
+}
+function shortDoing(name, input) {
+  const f = input?.file_path || input?.notebook_path || input?.path;
+  const verbs = { Read: "Reading", Edit: "Editing", MultiEdit: "Editing", Write: "Writing", Bash: "Running a command", Grep: "Searching the code", Glob: "Looking for files", WebSearch: "Searching the web", WebFetch: "Reading a web page", Task: "Handing work to a helper", Agent: "Handing work to a helper", TodoWrite: "Planning" };
+  return (verbs[name] || name) + (f ? " " + path.basename(String(f)) : "");
+}
+let ACT_CACHE = { at: 0, data: null };
+function activity() {
+  if (Date.now() - ACT_CACHE.at < 3000 && ACT_CACHE.data) return ACT_CACHE.data;
+  const now = Date.now(), WINDOW = 30 * 60e3, LIVE = 90e3, out = [];
+  const consider = (file, kind) => { let st; try { st = fs.statSync(file); } catch { return; } if (now - st.mtimeMs < WINDOW) out.push({ file, kind, mtime: st.mtimeMs }); };
+  const proj = path.join(CLAUDE_DIR, "projects");
+  for (const d of readDirSafe(proj)) {
+    if (!d.isDirectory()) continue;
+    const dir = path.join(proj, d.name);
+    for (const e of readDirSafe(dir)) {
+      if (e.isFile() && e.name.endsWith(".jsonl")) consider(path.join(dir, e.name), "claude");
+      else if (e.isDirectory()) for (const s of readDirSafe(path.join(dir, e.name, "subagents"))) if (s.isFile() && s.name.endsWith(".jsonl")) consider(path.join(dir, e.name, "subagents", s.name), "subagent");
+    }
+  }
+  for (const back of [0, 1]) { // Codex keeps sessions in sessions/YYYY/MM/DD
+    const d = new Date(now - back * 864e5), p2 = n => String(n).padStart(2, "0");
+    const dir = path.join(CODEX_DIR, "sessions", String(d.getFullYear()), p2(d.getMonth() + 1), p2(d.getDate()));
+    for (const e of readDirSafe(dir)) if (e.isFile() && e.name.endsWith(".jsonl")) consider(path.join(dir, e.name), "codex");
+  }
+  out.sort((a, b) => b.mtime - a.mtime);
+  const items = [];
+  for (const f of out.slice(0, 25)) {
+    const { head, tail } = readEnds(f.file, 96 * 1024);
+    let model = "", cwd = "", doing = "", agentType = "";
+    if (f.kind === "codex") {
+      for (const l of head) if (l.type === "session_meta") cwd = l.payload?.cwd || cwd;
+      for (const l of tail) { if (l.type === "turn_context") { model = l.payload?.model || model; cwd = l.payload?.cwd || cwd; } const pl = l.payload || {}; if (l.type === "response_item" && pl.type === "function_call") doing = pl.name === "shell" ? "Running a command" : shortDoing(pl.name, {}); }
+      model = model || "codex";
+    } else {
+      for (const l of [...head, ...tail]) { if (l.cwd) cwd = l.cwd; if (l.agentType) agentType = l.agentType; }
+      for (const l of tail) if (l.type === "assistant" && l.message) { if (l.message.model && l.message.model !== "<synthetic>") model = l.message.model; for (const c of l.message.content || []) if (c.type === "tool_use") doing = shortDoing(c.name, c.input); else if (c.type === "text" && c.text) doing = "Writing a reply"; }
+      if (!agentType && f.kind === "subagent") { try { agentType = JSON.parse(fs.readFileSync(f.file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType || ""; } catch {} }
+    }
+    if (!model && !cwd) continue;
+    const p = projectFor(cwd), fam = family(model);
+    items.push({ id: crypto.createHash("sha1").update(f.file).digest("hex").slice(0, 12), source: f.kind === "codex" ? "codex" : "claude", subagent: f.kind === "subagent", agentType: String(agentType).slice(0, 60),
+      model: String(model).slice(0, 60), family: fam, project: p.name, projectId: p.projectId, doing: doing.slice(0, 120), live: now - f.mtime < LIVE, last: new Date(f.mtime).toISOString() });
+  }
+  ACT_CACHE = { at: Date.now(), data: { items, checked: new Date().toISOString() } };
+  return ACT_CACHE.data;
 }
 function chats() { return load("chats.json", []); }
 function saveChat(chat) { const all = chats().filter(c => c.id !== chat.id); all.unshift(chat); save("chats.json", all.slice(0, 200)); }
@@ -539,7 +694,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     // connections
-    if (p === "/api/connections" && req.method === "GET") return send(res, 200, { claude: await claudeStatus() });
+    if (p === "/api/connections" && req.method === "GET") { const [claude, codex] = await Promise.all([claudeStatus(), codexStatus()]); const U = global.HOMEBASE_UPDATER, inf = U ? U.info() : null; return send(res, 200, { claude, codex, tailscale: { on: TS_NAMES.size > 0, names: [...TS_NAMES] }, github: { managed: !!U, repo: inf?.repo || "", auto: !!inf?.auto } }); }
+    if (p === "/api/connections/codex/setup" && req.method === "POST") { openCodexSetup(); return send(res, 200, { ok: true }); }
+    if (p === "/api/activity" && req.method === "GET") return send(res, 200, activity());
     // chats
     if (p === "/api/chats" && req.method === "GET") {
       const q = String(url.searchParams.get("q") || "").toLowerCase().slice(0, 100);
@@ -548,7 +705,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/chats" && req.method === "POST") {
       const b = await readBody(req);
-      const chat = { id: id(), engine: "claude", style: b.style === "cowork" ? "cowork" : "code", title: String(b.title || "New chat").slice(0, 80), cwd: String(b.cwd || "").slice(0, 500), mode: MODES.includes(b.mode) ? b.mode : "acceptEdits", model: MODELS.includes(b.model) ? b.model : "", projectId: /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "", sessionId: "", messages: [], updated: new Date().toISOString() };
+      const chat = { id: id(), engine: b.engine === "codex" ? "codex" : "claude", style: b.style === "cowork" ? "cowork" : "code", title: String(b.title || "New chat").slice(0, 80), cwd: String(b.cwd || "").slice(0, 500), mode: MODES.includes(b.mode) ? b.mode : "acceptEdits", model: MODELS.includes(b.model) ? b.model : "", projectId: /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "", sessionId: "", messages: [], updated: new Date().toISOString() };
       saveChat(chat); return send(res, 200, chat);
     }
     const cm = p.match(/^\/api\/chats\/([0-9a-f]{12})(\/send|\/stop|\/attach)?$/);
@@ -556,7 +713,7 @@ const server = http.createServer(async (req, res) => {
       const chat = chats().find(c => c.id === cm[1]); if (!chat) return send(res, 404, { error: "no chat" });
       if (!cm[2] && req.method === "GET") return send(res, 200, { ...chat, busy: running.has(chat.id) });
       if (!cm[2] && req.method === "DELETE") { save("chats.json", chats().filter(c => c.id !== chat.id)); fs.rmSync(path.join(ATTACH, chat.id), { recursive: true, force: true }); return send(res, 200, { ok: true }); }
-      if (!cm[2] && req.method === "PATCH") { const b = await readBody(req); if (MODES.includes(b.mode)) chat.mode = b.mode; if (b.style === "code" || b.style === "cowork") { if (b.style !== chat.style) chat.sessionId = ""; chat.style = b.style; } if (MODELS.includes(b.model)) chat.model = b.model; if (typeof b.projectId === "string" && (b.projectId === "" || /^[0-9a-f]{12}$/.test(b.projectId))) { if (b.projectId !== chat.projectId) chat.sessionId = ""; chat.projectId = b.projectId; } if (typeof b.cwd === "string") chat.cwd = b.cwd.slice(0, 500); if (b.title) chat.title = String(b.title).slice(0, 80); saveChat(chat); return send(res, 200, chat); }
+      if (!cm[2] && req.method === "PATCH") { const b = await readBody(req); if (MODES.includes(b.mode)) chat.mode = b.mode; if ((b.engine === "claude" || b.engine === "codex") && b.engine !== (chat.engine || "claude")) { chat.engine = b.engine; chat.sessionId = ""; } if (b.style === "code" || b.style === "cowork") { if (b.style !== chat.style) chat.sessionId = ""; chat.style = b.style; } if (MODELS.includes(b.model)) chat.model = b.model; if (typeof b.projectId === "string" && (b.projectId === "" || /^[0-9a-f]{12}$/.test(b.projectId))) { if (b.projectId !== chat.projectId) chat.sessionId = ""; chat.projectId = b.projectId; } if (typeof b.cwd === "string") chat.cwd = b.cwd.slice(0, 500); if (b.title) chat.title = String(b.title).slice(0, 80); saveChat(chat); return send(res, 200, chat); }
       if (cm[2] === "/attach" && req.method === "POST") {
         const b = await readBody(req, 26e6); // up to ~19 MB per file (sent as base64)
         const name = String(b.name || "file").replace(/[^\w.\- ()]/g, "_").replace(/^\.+/, "").slice(-80) || "file";
