@@ -1,4 +1,4 @@
-# Push a tag like v1.1.0 (after setting the same number in version.json) and this builds
+# Push a tag like v1.1.0 (or publish a GitHub release with that tag) (after setting the same number in version.json) and this builds
 # HomeBase.exe + homebase-app-1.1.0.zip and attaches them to a GitHub release.
 # Every Home Base app pointed at this repo then downloads the new version by itself.
 name: release
@@ -22,4 +22,9 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/HomeBase.exe dist/homebase-app-*.zip --title "Home Base $GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/HomeBase.exe dist/homebase-app-*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/HomeBase.exe dist/homebase-app-*.zip --title "Home Base $GITHUB_REF_NAME" --generate-notes
+          fi
