@@ -369,7 +369,7 @@ function runClaude(chat, prompt, res) {
     if (code && !reply.text) { const msg = errText.trim().slice(-600) || `Claude Code stopped (code ${code}).`; emit({ type: "error", text: msg }); if (chat.agent) reply.text = "Problem: " + msg; }
     if (reply.text || reply.tools.length || reply.denied) chat.messages.push(reply);
     chat.updated = new Date().toISOString();
-    saveChat(chat);
+    saveChat(chat); try { notifyFinished(chat, reply, code); } catch {}
     emit({ type: "done", sessionId: chat.sessionId });
     res.end();
   });
@@ -454,7 +454,7 @@ function runCodex(chat, prompt, res, cwd) {
     running.delete(chat.id);
     if (code && !reply.text) { let msg = errText.trim().slice(-600) || `Codex stopped (code ${code}).`; if (/login|auth|sign in|401/i.test(msg)) msg = "Codex isn't signed in. Open Connections and press “Set up Codex”.\n\n" + msg; emit({ type: "error", text: msg }); }
     if (reply.text || reply.tools.length) chat.messages.push(reply);
-    chat.updated = new Date().toISOString(); saveChat(chat);
+    chat.updated = new Date().toISOString(); saveChat(chat); try { notifyFinished(chat, reply, code); } catch {}
     emit({ type: "done", sessionId: chat.sessionId }); res.end();
   });
 }
@@ -529,6 +529,185 @@ function activity() {
   ACT_CACHE = { at: Date.now(), data: { items, checked: new Date().toISOString() } };
   return ACT_CACHE.data;
 }
+// ---------- settings (name, look, notifications) ----------
+const THEMES = ["auto", "light", "dark"], ACCENTS = ["#f5b800", "#2f6fdb", "#1a9a57", "#7c4ddb", "#e2557a", "#f47230", "#18181b"];
+function settingsView() {
+  const st = load("settings.json", {});
+  return { name: st.name || "", theme: THEMES.includes(st.theme) ? st.theme : "auto", accent: ACCENTS.includes(st.accent) ? st.accent : "", notify: { pc: st.notify?.pc !== false, app: st.notify?.app !== false } };
+}
+
+// ---------- finding a program in PATH only (never the project folder) ----------
+function findOnPath(name, extra = []) {
+  if (process.platform !== "win32") return name;
+  const dirs = String(process.env.PATH || "").split(";").map(d => d.trim().replace(/^"|"$/g, "")).filter(d => d && path.isAbsolute(d));
+  for (const d of [...dirs, ...extra]) for (const e of [".exe"]) { const f = path.join(d, name + e); try { if (fs.statSync(f).isFile()) return f; } catch {} }
+  return "";
+}
+
+// ---------- notifications: something finished or needs you ----------
+const EVENTS = []; let EVENT_ID = 0;
+function notify(type, title, text, chatId) {
+  const ev = { id: ++EVENT_ID, at: new Date().toISOString(), type, title: String(title).slice(0, 120), text: String(text || "").slice(0, 240), chatId: chatId || "" };
+  EVENTS.push(ev); if (EVENTS.length > 50) EVENTS.shift();
+  // a Windows notification, so you see it even when Home Base isn't open. Text goes in through
+  // environment variables, so nothing in it can change the PowerShell command.
+  if (process.platform === "win32" && settingsView().notify.pc) {
+    const script = "$ErrorActionPreference='Stop';[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]|Out-Null;[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom,ContentType=WindowsRuntime]|Out-Null;"
+      + "$x=New-Object Windows.Data.Xml.Dom.XmlDocument;$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text></text><text></text></binding></visual></toast>');"
+      + "$t=$x.GetElementsByTagName('text');$t.Item(0).AppendChild($x.CreateTextNode($env:HB_T))|Out-Null;$t.Item(1).AppendChild($x.CreateTextNode($env:HB_B))|Out-Null;"
+      + "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))";
+    try { spawn(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, HB_T: "Home Base: " + ev.title, HB_B: ev.text }, windowsHide: true, stdio: "ignore" }).on("error", () => {}); } catch {}
+  }
+  return ev;
+}
+function notifyFinished(chat, reply, code) {
+  const who = chat.agent ? (chat.title.split(":")[0] || chat.agent) : chat.engine === "codex" ? "Codex" : "Claude";
+  if (reply.denied?.length) return notify("needs-you", `${who} needs your OK`, `It was blocked from: ${reply.denied.join(", ")}. Open the chat to allow it.`, chat.id);
+  if (code && !reply.text) return notify("error", `${who} hit a problem`, chat.title, chat.id);
+  notify("done", `${who} finished`, String(reply.text || chat.title).replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim().slice(0, 200), chat.id);
+}
+
+// ---------- scheduled agent jobs ----------
+const REPEATS = ["daily", "weekdays", "weekly", "hourly"];
+function schedules() { return load("schedules.json", []); }
+function cleanSchedule(b, old = {}) {
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || "") ? b.time : old.time || "02:00";
+  return { id: old.id || id(), agent: /^[\w.-]{1,80}$/.test(b.agent || "") ? b.agent : old.agent || "", text: String(b.text ?? old.text ?? "").trim().slice(0, 2000),
+    projectId: /^[0-9a-f]{12}$/.test(b.projectId || "") ? b.projectId : "", mode: MODES.includes(b.mode) ? b.mode : old.mode || "acceptEdits",
+    repeat: REPEATS.includes(b.repeat) ? b.repeat : old.repeat || "daily", time, day: Number.isInteger(+b.day) && +b.day >= 0 && +b.day <= 6 ? +b.day : old.day ?? 1,
+    on: b.on === undefined ? old.on ?? true : !!b.on, created: old.created || new Date().toISOString(), lastRun: old.lastRun || "", lastChat: old.lastChat || "", lastError: old.lastError || "" };
+}
+// the most recent moment this schedule should have started, at or before `now`
+function lastSlot(s, now) {
+  const [h, m] = s.time.split(":").map(Number), d = new Date(now);
+  if (s.repeat === "hourly") { d.setMinutes(m, 0, 0); if (d > now) d.setHours(d.getHours() - 1); return d; }
+  d.setHours(h, m, 0, 0); if (d > now) d.setDate(d.getDate() - 1);
+  for (let i = 0; i < 8; i++) {
+    const wd = d.getDay();
+    if (s.repeat === "daily" || (s.repeat === "weekdays" && wd >= 1 && wd <= 5) || (s.repeat === "weekly" && wd === s.day)) return d;
+    d.setDate(d.getDate() - 1);
+  }
+  return d;
+}
+function runSchedule(s) {
+  const agent = listAgents().items.find(a => a.name === s.agent);
+  if (!agent) throw new Error("That agent isn't on this PC anymore.");
+  if (!s.text) throw new Error("The job has no instructions.");
+  return startAgentJob(agent, s.text, s.projectId, s.mode);
+}
+function tickSchedules() {
+  const list = schedules(); if (!list.length) return; const now = new Date(); let changed = false;
+  for (const s of list) {
+    if (!s.on) continue;
+    const slot = lastSlot(s, now);
+    // run once per slot; if the PC was asleep, catch up only within 3 hours
+    if ((!s.lastRun || new Date(s.lastRun) < slot) && slot > new Date(s.created || 0) && now - slot < 3 * 3600e3) {
+      s.lastRun = now.toISOString(); changed = true;
+      try { const c = runSchedule(s); s.lastChat = c.id; s.lastError = ""; }
+      catch (e) { s.lastError = e.message; notify("error", "A scheduled job didn't start", e.message); }
+    }
+  }
+  if (changed) save("schedules.json", list);
+}
+setInterval(() => { try { tickSchedules(); } catch {} }, 30e3).unref();
+
+// ---------- git panel ----------
+function gitBin() { return findOnPath("git", [path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "cmd")]); }
+function git(cwd, args, input) {
+  return new Promise(resolve => {
+    const bin = gitBin(); if (!bin) return resolve({ code: -1, out: "", err: "Git isn't installed on this PC. Get it from git-scm.com." });
+    const child = spawn(bin, ["-c", "color.ui=false", "-c", "core.quotepath=false", ...args], { cwd, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    let out = "", err = ""; const t = setTimeout(() => stopChild(child), 90e3);
+    child.stdout.on("data", d => { if (out.length < 400e3) out += d; }); child.stderr.on("data", d => { if (err.length < 20e3) err += d; });
+    child.on("error", e => { clearTimeout(t); resolve({ code: -1, out, err: e.message }); });
+    child.on("close", code => { clearTimeout(t); resolve({ code, out, err }); });
+    if (input != null) child.stdin.end(input); else child.stdin.end();
+  });
+}
+async function gitStatus(dir) {
+  const st = await git(dir, ["status", "--porcelain=v1", "-b"]);
+  if (st.code) return { repo: false, error: /not a git repository/i.test(st.err) ? "" : st.err.trim().slice(0, 300) };
+  const lines = st.out.split("\n").filter(Boolean), head = lines.shift() || "";
+  const files = lines.map(l => ({ x: l.slice(0, 2), path: l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, "") })).slice(0, 300);
+  const log = await git(dir, ["log", "-8", "--format=%h%x09%s%x09%cr"]);
+  const m = head.match(/^## (?:No commits yet on )?([^.\s]+)(?:\.\.\.(\S+))?(?: \[(.+)\])?/) || [];
+  return { repo: true, branch: m[1] || "", upstream: m[2] || "", track: m[3] || "", files, log: log.code ? [] : log.out.split("\n").filter(Boolean).map(l => { const [h, s, w] = l.split("\t"); return { hash: h, subject: s, when: w }; }) };
+}
+
+// ---------- project templates ----------
+const TEMPLATES = {
+  roblox: { kind: "Roblox game", tools: "Roblox Studio, Rojo, Luau", files: {
+    "default.project.json": JSON.stringify({ name: "Game", tree: { $className: "DataModel", ReplicatedStorage: { Shared: { $path: "src/shared" } }, ServerScriptService: { Server: { $path: "src/server" } }, StarterPlayer: { StarterPlayerScripts: { Client: { $path: "src/client" } } } } }, null, 2) + "\n",
+    "src/shared/Config.luau": "--!strict\n-- Settings shared by the server and the client\nlocal Config = {\n\tGameName = \"My Game\",\n}\n\nreturn Config\n",
+    "src/server/init.server.luau": "--!strict\n-- Runs on the server when the game starts\nlocal Players = game:GetService(\"Players\")\n\nPlayers.PlayerAdded:Connect(function(player)\n\tprint(player.Name .. \" joined\")\nend)\n",
+    "src/client/init.client.luau": "--!strict\n-- Runs on each player's device\nprint(\"Client started\")\n",
+    "README.md": "# My Roblox game\n\nSync into Roblox Studio with Rojo: `rojo serve`, then press Connect in the Rojo plugin.\n\n- `src/server`: server scripts\n- `src/client`: player scripts\n- `src/shared`: code both can use\n" } },
+  website: { kind: "Website", tools: "HTML, CSS, JavaScript", files: {
+    "index.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>My site</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <main>\n    <h1>Hello!</h1>\n    <p>This is my new website.</p>\n  </main>\n  <script src=\"script.js\"></script>\n</body>\n</html>\n",
+    "style.css": "body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #111; }\nmain { max-width: 720px; margin: 64px auto; padding: 0 20px; }\n",
+    "script.js": "// Your JavaScript goes here\nconsole.log(\"Site loaded\");\n",
+    "README.md": "# My website\n\nOpen `index.html` in a browser to see it.\n" } },
+  bot: { kind: "Discord bot", tools: "Node.js, discord.js", files: {
+    "package.json": JSON.stringify({ name: "my-bot", version: "0.1.0", private: true, type: "module", scripts: { start: "node --env-file=.env index.js" }, dependencies: { "discord.js": "^14.0.0" } }, null, 2) + "\n",
+    "index.js": "import { Client, GatewayIntentBits } from \"discord.js\";\n\nconst client = new Client({ intents: [GatewayIntentBits.Guilds] });\n\nclient.once(\"ready\", () => console.log(`Logged in as ${client.user.tag}`));\n\nclient.login(process.env.DISCORD_TOKEN);\n",
+    ".env.example": "# Copy this file to .env and put your bot token in it. Never share .env.\nDISCORD_TOKEN=\n",
+    ".gitignore": "node_modules/\n.env\n",
+    "README.md": "# My Discord bot\n\n1. `npm install`\n2. Copy `.env.example` to `.env` and add your bot token\n3. `npm start`\n" } },
+};
+function applyTemplate(folder, key) {
+  const t = TEMPLATES[key]; if (!t) return [];
+  if (!path.isAbsolute(folder) || /["%^&|<>\r\n]/.test(folder)) throw new Error("Pick a normal folder path for the new project.");
+  if (!fs.existsSync(folder)) { if (!fs.existsSync(path.dirname(folder))) throw new Error("The folder above the project folder doesn't exist."); fs.mkdirSync(folder); }
+  const made = [];
+  for (const [rel, body] of Object.entries(t.files)) { const f = path.join(folder, rel); if (fs.existsSync(f)) continue; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); made.push(rel); }
+  return made;
+}
+
+// ---------- usage insights (from Claude Code's and Codex's own logs on this PC) ----------
+const USAGE_CACHE = new Map(); // file -> { key, rows }
+function usageInsights(days = 14) {
+  const since = Date.now() - days * 864e5, rows = [];
+  const files = [];
+  const proj = path.join(CLAUDE_DIR, "projects");
+  for (const d of readDirSafe(proj)) if (d.isDirectory()) {
+    const dir = path.join(proj, d.name);
+    for (const e of readDirSafe(dir)) {
+      if (e.isFile() && e.name.endsWith(".jsonl")) files.push(path.join(dir, e.name));
+      else if (e.isDirectory()) for (const s of readDirSafe(path.join(dir, e.name, "subagents"))) if (s.isFile() && s.name.endsWith(".jsonl")) files.push(path.join(dir, e.name, "subagents", s.name));
+    }
+  }
+  for (const f of files) {
+    let st; try { st = fs.statSync(f); } catch { continue; }
+    if (st.mtimeMs < since || st.size > 200e6) continue;
+    const key = st.mtimeMs + ":" + st.size, hit = USAGE_CACHE.get(f);
+    if (hit && hit.key === key) { rows.push(...hit.rows); continue; }
+    const mine = []; let cwd = "", agentType = "";
+    try {
+      for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+        if (!line.includes('"assistant"') && !line.includes('"cwd"')) continue;
+        let l; try { l = JSON.parse(line); } catch { continue; }
+        if (l.cwd) cwd = l.cwd; if (l.agentType) agentType = l.agentType;
+        const u = l.message?.usage; if (l.type !== "assistant" || !u || !l.timestamp) continue;
+        mine.push({ t: Date.parse(l.timestamp), fam: family(l.message.model || ""), cwd, sub: f.includes(path.sep + "subagents" + path.sep), agentType,
+          tin: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), tcache: u.cache_read_input_tokens || 0, tout: u.output_tokens || 0 });
+      }
+    } catch { continue; }
+    USAGE_CACHE.set(f, { key, rows: mine }); rows.push(...mine);
+  }
+  const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const byDay = {}, byProject = {}, byModel = {}, projMemo = {};
+  for (let i = days - 1; i >= 0; i--) byDay[dayKey(Date.now() - i * 864e5)] = {};
+  for (const r of rows) {
+    if (r.t < since) continue;
+    const dk = dayKey(r.t), fam = r.fam || "other";
+    if (!byDay[dk]) continue;
+    byDay[dk][fam] = (byDay[dk][fam] || 0) + 1;
+    const pn = projMemo[r.cwd] ?? (projMemo[r.cwd] = projectFor(r.cwd).name || "No project");
+    const P = byProject[pn] || (byProject[pn] = { name: pn, turns: 0, out: 0 }); P.turns++; P.out += r.tout;
+    const M = byModel[fam] || (byModel[fam] = { family: fam, turns: 0, out: 0, helper: 0 }); M.turns++; M.out += r.tout; if (r.sub) M.helper++;
+  }
+  return { days: Object.entries(byDay).map(([day, v]) => ({ day, ...v })), projects: Object.values(byProject).sort((a, b) => b.turns - a.turns).slice(0, 12), models: Object.values(byModel).sort((a, b) => b.turns - a.turns), total: rows.filter(r => r.t >= since).length };
+}
 function chats() { return load("chats.json", []); }
 function saveChat(chat) { const all = chats().filter(c => c.id !== chat.id); all.unshift(chat); save("chats.json", all.slice(0, 200)); }
 
@@ -572,10 +751,16 @@ const server = http.createServer(async (req, res) => {
       const v = clean(b); if (!v.name) return send(res, 400, { error: "Give the project a name." });
       for (const k of ["dirs", "notes"]) if (typeof b[k] !== "string") delete v[k]; // keep what's saved if the form didn't send it
       const old = b.id && list.find(x => x.id === b.id);
+      let made = [];
+      if (!old && TEMPLATES[b.template]) {
+        if (!v.folder) return send(res, 400, { error: "Pick a folder for the new project so I can put the starter files in it." });
+        try { made = applyTemplate(path.resolve(v.folder), b.template); } catch (e) { return send(res, 400, { error: e.message }); }
+        v.kind = v.kind || TEMPLATES[b.template].kind; v.tools = v.tools || TEMPLATES[b.template].tools;
+      }
       if (old) Object.assign(old, v); else list.unshift({ id: id(), ...v });
-      save("projects.json", list); return send(res, 200, projectView(old || list[0]));
+      save("projects.json", list); return send(res, 200, { ...projectView(old || list[0]), made });
     }
-    const pm = p.match(/^\/api\/projects\/([0-9a-f]{12})(\/notes|\/files|\/file|\/open)?$/);
+    const pm = p.match(/^\/api\/projects\/([0-9a-f]{12})(\/notes|\/files|\/file|\/open|\/git|\/git\/commit|\/git\/push|\/git\/pull|\/git\/diff)?$/);
     if (pm && !pm[2] && req.method === "DELETE") { save("projects.json", projects().filter(x => x.id !== pm[1])); return send(res, 200, { ok: true }); }
     if (pm && pm[2]) {
       const list = projects(), proj = list.find(x => x.id === pm[1]); if (!proj) return send(res, 404, { error: "no project" });
@@ -596,6 +781,30 @@ const server = http.createServer(async (req, res) => {
         if (!TEXT_EXT.test(f)) return send(res, 200, { path: f, size: st.size, mtime: st.mtimeMs, text: null });
         const buf = Buffer.alloc(Math.min(st.size, 300000)); const fd = fs.openSync(f, "r"); try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
         return send(res, 200, { path: f, size: st.size, mtime: st.mtimeMs, text: buf.toString("utf8"), cut: st.size > buf.length });
+      }
+      if (pm[2].startsWith("/git")) {
+        const dir = proj.folder && fs.existsSync(proj.folder) ? proj.folder : "";
+        if (!dir) return send(res, 400, { error: "Link a folder to this project first." });
+        if (pm[2] === "/git" && req.method === "GET") return send(res, 200, await gitStatus(dir));
+        if (pm[2] === "/git" && req.method === "POST") { const r = await git(dir, ["init"]); return send(res, r.code ? 400 : 200, r.code ? { error: r.err.trim() } : await gitStatus(dir)); }
+        if (pm[2] === "/git/diff" && req.method === "GET") {
+          const st = await gitStatus(dir), want = String(url.searchParams.get("file") || "");
+          const f = (st.files || []).find(x => x.path === want); if (!f) return send(res, 404, { error: "That file has no changes." });
+          let r = await git(dir, ["diff", "HEAD", "--", f.path]); if (r.code || !r.out) r = await git(dir, ["diff", "--no-index", "--", process.platform === "win32" ? "NUL" : "/dev/null", f.path]);
+          return send(res, 200, { file: f.path, diff: (r.out || "(no text changes)").slice(0, 300e3) });
+        }
+        if (pm[2] === "/git/commit" && req.method === "POST") {
+          const b = await readBody(req); const msg = String(b.message || "").trim().slice(0, 2000); if (!msg) return send(res, 400, { error: "Write a short message about what changed." });
+          let r = await git(dir, ["add", "-A"]); if (r.code) return send(res, 400, { error: r.err.trim().slice(0, 600) });
+          r = await git(dir, ["commit", "-F", "-"], msg); if (r.code) return send(res, 400, { error: (r.out + r.err).trim().slice(0, 600) || "Commit failed." });
+          return send(res, 200, await gitStatus(dir));
+        }
+        if ((pm[2] === "/git/push" || pm[2] === "/git/pull") && req.method === "POST") {
+          const r = await git(dir, pm[2] === "/git/push" ? ["push"] : ["pull", "--ff-only"]);
+          if (r.code) return send(res, 400, { error: (r.err || r.out).trim().slice(0, 600) || "It didn't work." });
+          return send(res, 200, { ...(await gitStatus(dir)), said: (r.err + r.out).trim().slice(-400) });
+        }
+        return send(res, 405, { error: "not allowed" });
       }
       if (pm[2] === "/open" && req.method === "POST") {
         const b = await readBody(req); const target = b.path ? path.resolve(String(b.path)) : roots[0];
@@ -644,8 +853,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     // settings (your name)
-    if (p === "/api/settings" && req.method === "GET") { const st = load("settings.json", {}); return send(res, 200, { name: st.name || "" }); }
-    if (p === "/api/settings" && req.method === "PUT") { const b = await readBody(req); const st = load("settings.json", {}); st.name = String(b.name || "").trim().slice(0, 40); save("settings.json", st); return send(res, 200, { name: st.name }); }
+    if (p === "/api/settings" && req.method === "GET") return send(res, 200, settingsView());
+    if (p === "/api/settings" && req.method === "PUT") {
+      const b = await readBody(req); const st = load("settings.json", {});
+      if ("name" in b) st.name = String(b.name || "").trim().slice(0, 40);
+      if (THEMES.includes(b.theme)) st.theme = b.theme;
+      if (b.accent === "" || ACCENTS.includes(b.accent)) st.accent = b.accent;
+      if (b.notify && typeof b.notify === "object") st.notify = { pc: b.notify.pc !== false, app: b.notify.app !== false };
+      save("settings.json", st); return send(res, 200, settingsView());
+    }
+    if (p === "/api/events" && req.method === "GET") { const since = Number(url.searchParams.get("since")) || 0; return send(res, 200, { last: EVENT_ID, items: since ? EVENTS.filter(e => e.id > since) : [] }); }
+    if (p === "/api/notify/test" && req.method === "POST") return send(res, 200, notify("done", "Notifications work", "You'll see a message like this when an agent finishes or needs your OK."));
+    if (p === "/api/insights" && req.method === "GET") return send(res, 200, usageInsights(Math.min(60, Math.max(7, Number(url.searchParams.get("days")) || 14))));
+    if (p === "/api/templates" && req.method === "GET") return send(res, 200, Object.entries(TEMPLATES).map(([key, t]) => ({ key, kind: t.kind, files: Object.keys(t.files) })));
+    if (p === "/api/schedules" && req.method === "GET") return send(res, 200, schedules());
+    if (p === "/api/schedules" && req.method === "POST") {
+      const b = await readBody(req); const list = schedules(); const old = b.id && list.find(x => x.id === b.id);
+      const v = cleanSchedule(b, old || {}); if (!v.agent) return send(res, 400, { error: "Pick an agent." }); if (!v.text) return send(res, 400, { error: "Write what the agent should do." });
+      if (old) Object.assign(old, v); else { if (list.length >= 30) return send(res, 400, { error: "That's a lot of schedules. Delete one first." }); list.push(v); }
+      save("schedules.json", list); return send(res, 200, v);
+    }
+    const sm = p.match(/^\/api\/schedules\/([0-9a-f]{12})(\/run)?$/);
+    if (sm && !sm[2] && req.method === "DELETE") { save("schedules.json", schedules().filter(x => x.id !== sm[1])); return send(res, 200, { ok: true }); }
+    if (sm && sm[2] && req.method === "POST") {
+      const list = schedules(), s1 = list.find(x => x.id === sm[1]); if (!s1) return send(res, 404, { error: "Schedule not found." });
+      const c = runSchedule(s1); s1.lastRun = new Date().toISOString(); s1.lastChat = c.id; s1.lastError = ""; save("schedules.json", list); return send(res, 200, { chatId: c.id });
+    }
 
     // usage
     // versions & updates (only when started by HomeBase.exe)

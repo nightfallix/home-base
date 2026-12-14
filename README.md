@@ -43,6 +43,11 @@ To build by hand instead, run `npm install` and then `npm run build`. The output
 - **Chat:** chat with **Claude Code** or **ChatGPT Codex** (pick under *AI*). Code or Cowork style, attachments, search, copy, try again and edit.
 - **Agents:** your agent team, plus a live list of which model (Opus, Sonnet, Haiku, Codex) is working on which project. It reads the logs Claude Code and Codex already keep on this PC (`~/.claude/projects`, `~/.codex/sessions`), so it also sees sessions started in a terminal or the desktop app's Code tab. It shows model, project, time and tool names only, never your messages. Regular claude.ai chats aren't stored on your PC, so they can't appear.
 - **Projects:** edit `data/projects.json`. Add a `"folder"` path so "Work on it with Claude" opens in the right place.
+- **Insights:** a chart of how much Claude worked each day, by model and by project, read from Claude Code's own logs.
+- **Scheduled jobs** (on the Agents page): give an agent a job that runs by itself every day, weekday, week or hour.
+- **Git** (on each project page): see what changed, view the differences, save (commit), pull and push.
+- **Templates:** start a new project from a Roblox game, website or Discord bot starter.
+- **Settings:** your name, light/dark theme, accent colour, and notifications (Windows pop-ups, in-app cards, phone alerts).
 - **Connections:** Claude Code, ChatGPT Codex (signs in with your ChatGPT account, no API key), phone access and updates.
 
 ## Safety
