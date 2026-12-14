@@ -98,11 +98,16 @@ async function checkForUpdate({ install = config().auto } = {}) {
       if (!install) return st;
       const zip = path.join(DL, asset.name.replace(/[^\w.-]/g, "_"));
       await get(asset.browser_download_url, { file: zip });
-      // GitHub publishes a SHA-256 for each release file; refuse the update if the download doesn't match
+      // GitHub publishes a SHA-256 for each release file; refuse the update if it's missing or the download doesn't match
       const want = String(asset.digest || "").replace(/^sha256:/i, "").toLowerCase();
-      if (want) { const got = require("crypto").createHash("sha256").update(fs.readFileSync(zip)).digest("hex"); if (got !== want) { fs.rmSync(zip, { force: true }); throw new Error("the downloaded update didn't match GitHub's checksum, so it wasn't installed"); } }
+      if (!/^[0-9a-f]{64}$/.test(want)) { fs.rmSync(zip, { force: true }); throw new Error("GitHub didn't give a checksum for this update, so it wasn't installed"); }
+      const got = require("crypto").createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
+      if (got !== want) { fs.rmSync(zip, { force: true }); throw new Error("the downloaded update didn't match GitHub's checksum, so it wasn't installed"); }
       const dest = path.join(APPS, v), work = dest + ".tmp";
       fs.rmSync(work, { recursive: true, force: true }); unzip(zip, work);
+      // the zip must really be the version the release says it is
+      const inside = readJSON(path.join(work, "version.json"), {}).version;
+      if (inside !== v) { fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(zip, { force: true }); throw new Error(`the update says it's v${v} but contains v${inside || "?"}, so it wasn't installed`); }
       fs.rmSync(dest, { recursive: true, force: true }); fs.renameSync(work, dest); fs.rmSync(zip, { force: true });
       setCurrent(v); st.ready = v; log("downloaded update", v); prune();
     } catch (e) { st.error = String(e.message || e); log("update check failed:", st.error); }

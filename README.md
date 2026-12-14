@@ -56,6 +56,8 @@ Home Base uses **Tailscale**, a free private network between your own devices. N
 2. Install the Tailscale app on your phone and sign in with the **same** account.
 3. On the PC, double-click `turn-on-phone-access.bat`. The first time, it may ask you to turn on HTTPS for your network: click its link, turn it on, then run the file again.
 4. It shows an address like `https://your-pc.your-tailnet.ts.net`. Open that on your phone and add it to your home screen.
+
+Only devices signed in to **your own** Tailscale account get in. Someone you share the PC with on Tailscale, a tagged server, or the public internet (Tailscale Funnel) is refused. Never turn on Funnel for Home Base.
 Your PC has to be on for this to work.
 
 ## Your Claude limit

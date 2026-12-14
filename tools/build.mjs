@@ -32,6 +32,14 @@ const download = (url, file) => new Promise((res, rej) => https.get(url, r => {
   const o = fs.createWriteStream(file); r.pipe(o); o.on("finish", () => o.close(res));
 }).on("error", rej));
 if (!fs.existsSync(nodeExe)) { console.log("downloading node.exe", nodeVer); await download(`https://nodejs.org/dist/${nodeVer}/win-x64/node.exe`, nodeExe + ".part"); fs.renameSync(nodeExe + ".part", nodeExe); }
+// check node.exe against the official checksum list, so a bad download never ends up inside HomeBase.exe
+{
+  const sums = path.join(CACHE, `SHASUMS256-${nodeVer}.txt`);
+  if (!fs.existsSync(sums)) await download(`https://nodejs.org/dist/${nodeVer}/SHASUMS256.txt`, sums);
+  const want = (fs.readFileSync(sums, "utf8").match(/^([0-9a-f]{64})\s+win-x64\/node\.exe$/m) || [])[1];
+  const got = (await import("node:crypto")).createHash("sha256").update(fs.readFileSync(nodeExe)).digest("hex");
+  if (!want || got !== want) { fs.rmSync(nodeExe, { force: true }); throw new Error("node.exe checksum mismatch, refusing to build"); }
+}
 
 // 3) the single-executable blob (launcher + built-in app zip)
 fs.writeFileSync(path.join(DIST, "version.txt"), version);

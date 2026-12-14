@@ -7,8 +7,10 @@ on:
     tags: ["v*.*.*"]
   release:
     types: [published]
+# Nothing gets write access by default. The build (which runs npm packages) can only read;
+# a separate small job with no npm code uploads the finished files.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
@@ -16,17 +18,40 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # actions are pinned to exact commits, so a changed tag upstream can't change what runs here
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Check version.json matches the tag
         run: test "v$(node -p "require('./version.json').version")" = "${GITHUB_REF_NAME}"
-      - run: npm ci || npm install
+      # exact versions from package-lock.json, and no install scripts
+      - run: npm ci --ignore-scripts
       - run: npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: |
+            dist/HomeBase.exe
+            dist/homebase-app-*.zip
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-files
+          path: dist
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/HomeBase.exe dist/homebase-app-*.zip --clobber
