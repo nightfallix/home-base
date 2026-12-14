@@ -489,6 +489,13 @@ function shortDoing(name, input) {
   return (verbs[name] || name) + (f ? " " + path.basename(String(f)) : "");
 }
 let ACT_CACHE = { at: 0, data: null };
+// working = a tool is still running (up to 15 min), Claude is thinking (up to 10 min), or anything written in the last 90 s
+function isLive(state, age, LIVE) {
+  if (state === "tool") return age < 15 * 60e3;
+  if (state === "thinking") return age < 10 * 60e3;
+  if (state === "done") return age < 15e3;
+  return age < LIVE;
+}
 function activity() {
   if (Date.now() - ACT_CACHE.at < 3000 && ACT_CACHE.data) return ACT_CACHE.data;
   const now = Date.now(), WINDOW = 30 * 60e3, LIVE = 90e3, out = [];
@@ -510,7 +517,9 @@ function activity() {
   out.sort((a, b) => b.mtime - a.mtime);
   const items = [];
   for (const f of out.slice(0, 25)) {
-    const { head, tail } = readEnds(f.file, 96 * 1024);
+    let { head, tail } = readEnds(f.file, 96 * 1024);
+    if (f.kind !== "codex" && !tail.some(l => l.type === "assistant" || l.type === "user")) tail = readEnds(f.file, 2 * 1024 * 1024).tail; // a very long last line (big tool output)
+    let state = "";
     let model = "", cwd = "", doing = "", agentType = "";
     if (f.kind === "codex") {
       for (const l of head) if (l.type === "session_meta") cwd = l.payload?.cwd || cwd;
@@ -519,14 +528,23 @@ function activity() {
     } else {
       for (const l of [...head, ...tail]) { if (l.cwd) cwd = l.cwd; if (l.agentType) agentType = l.agentType; }
       for (const l of tail) if (l.type === "assistant" && l.message) { if (l.message.model && l.message.model !== "<synthetic>") model = l.message.model; for (const c of l.message.content || []) if (c.type === "tool_use") doing = shortDoing(c.name, c.input); else if (c.type === "text" && c.text) doing = "Writing a reply"; }
+      // is it mid-turn? The last real line tells: Claude asked for a tool (tool running), or a prompt/tool result is waiting for Claude
+      const last = [...tail].reverse().find(l => l.type === "assistant" || l.type === "user");
+      if (last?.type === "assistant") state = (last.message?.content || []).some(c => c.type === "tool_use") ? "tool" : last.message?.stop_reason === "end_turn" ? "done" : "text";
+      else if (last?.type === "user") { const c = last.message?.content; const t = typeof c === "string" ? c : (c || []).map(x => x.text || "").join(" "); state = /\[Request interrupted/.test(t) ? "done" : "thinking"; if (state === "thinking" && !(Array.isArray(c) && c.some(x => x.type === "tool_result"))) doing = "Thinking…"; }
       if (!agentType && f.kind === "subagent") { try { agentType = JSON.parse(fs.readFileSync(f.file.replace(/\.jsonl$/, ".meta.json"), "utf8")).agentType || ""; } catch {} }
     }
     if (!model && !cwd) continue;
     const p = projectFor(cwd), fam = family(model);
     items.push({ id: crypto.createHash("sha1").update(f.file).digest("hex").slice(0, 12), source: f.kind === "codex" ? "codex" : "claude", subagent: f.kind === "subagent", agentType: String(agentType).slice(0, 60),
-      model: String(model).slice(0, 60), family: fam, project: p.name, projectId: p.projectId, doing: doing.slice(0, 120), live: now - f.mtime < LIVE, last: new Date(f.mtime).toISOString() });
+      model: String(model).slice(0, 60), family: fam, project: p.name, projectId: p.projectId, doing: doing.slice(0, 120), live: isLive(state, now - f.mtime, LIVE), last: new Date(f.mtime).toISOString() });
   }
-  ACT_CACHE = { at: Date.now(), data: { items, checked: new Date().toISOString() } };
+  // Home Base's own chats and agent jobs that are running right now always count as working
+  for (const c of chats()) if (running.has(c.id) && c.engine !== "codex" && !items.some(x => x.live && x.project === (projects().find(p => p.id === c.projectId)?.name || ""))) {
+    const fam = c.model || (c.agent ? family(c.agent) : "") || "";
+    items.unshift({ id: "hb-" + c.id, source: "claude", subagent: false, agentType: "", model: fam || "Claude", family: family(fam), project: projects().find(p => p.id === c.projectId)?.name || "", projectId: c.projectId || "", doing: "Working in Home Base: " + String(c.title).slice(0, 80), live: true, last: c.updated });
+  }
+  ACT_CACHE = { at: Date.now(), data: { items, checked: new Date().toISOString(), watching: proj, found: out.length } };
   return ACT_CACHE.data;
 }
 // ---------- settings (name, look, notifications) ----------
