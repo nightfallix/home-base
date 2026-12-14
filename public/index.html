@@ -341,6 +341,15 @@ div.agentcard{cursor:default}
 div.agentcard .h{cursor:pointer}
 .astat{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--sunk);color:var(--soft);white-space:nowrap}
 .astat::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.live{display:flex;flex-direction:column;gap:8px}
+.liverow{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.liverow .dot{width:9px;height:9px;border-radius:50%;background:var(--soft);flex:none}
+.liverow.on .dot{background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 20%,transparent);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px transparent}}
+.liverow .who{font-weight:700}.liverow .what{font-size:12.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fam{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--sunk);white-space:nowrap}
+.fam.opus{background:#ede9fe;color:#6d28d9}.fam.sonnet{background:#dbeafe;color:#1d4ed8}.fam.haiku{background:#fef3c7;color:#a16207}.fam.codex{background:#dcfce7;color:#15803d}
+.livecard{margin-bottom:18px}
 .astat.work{background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
 .alast{font-size:13px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
 .alast .res{color:var(--soft);white-space:pre-wrap;max-height:5.5em;overflow:hidden}
@@ -394,6 +403,7 @@ div.agentcard .h{cursor:pointer}
     </div>
     <div class="cols">
       <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+        <div class="card"><h3>Working right now <span class="muted" id="liveN" style="font-weight:500;font-size:13px"></span></h3><div class="live" id="liveOv"></div></div>
         <div class="card">
           <h3>Start working</h3>
           <form id="quickForm" style="display:flex;flex-direction:column;gap:10px">
@@ -420,6 +430,7 @@ div.agentcard .h{cursor:pointer}
         <div class="chatbar">
           <input id="chatTitle" class="titlein" aria-label="Chat name" placeholder="New chat">
           <div class="stylepick" role="group" aria-label="Chat style"><button type="button" data-style="code" aria-pressed="true" title="Code: build and fix your projects">Code</button><button type="button" data-style="cowork" aria-pressed="false" title="Cowork: everyday tasks like writing, planning, research and organising files">Cowork</button></div>
+          <label class="fld">AI<select id="engineIn"><option value="claude">Claude</option><option value="codex">ChatGPT Codex</option></select></label>
           <label class="fld">Project<select id="projIn"></select></label>
           <label class="fld">Claude may<select id="modeIn"><option value="acceptEdits">Edit files</option><option value="bypassPermissions">Full access (edit + run commands)</option><option value="default">Read only</option><option value="plan">Plan only</option></select></label>
           <label class="fld">Model<select id="modelIn"><option value="">Default</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
@@ -476,6 +487,7 @@ div.agentcard .h{cursor:pointer}
   <!-- AGENTS -->
   <section class="view" id="agents">
     <div class="top"><img class="hicon" src="/icons/blobs/blob-01.png" alt=""><div style="flex:1"><h2>Agents</h2><p>Your agent team and what each one does. Each one gets an icon that fits its job automatically.</p></div></div>
+    <div class="card livecard"><h3>Working right now</h3><p class="muted" style="margin:-4px 0 10px;font-size:13px">Live from Claude Code on this PC, including the terminal and the desktop app's Code tab. Updates every few seconds.</p><div class="live" id="liveAg"></div></div>
     <div id="agentGrid" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div>
   </section>
 
@@ -494,8 +506,8 @@ div.agentcard .h{cursor:pointer}
 
   <!-- CONNECTIONS -->
   <section class="view" id="connections">
-    <div class="top"><img class="hicon" src="/icons/blobs/blob-19.png" alt=""><div style="flex:1"><h2>Connections</h2><p>What Home Base is connected to.</p></div></div>
-    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))"><div class="card conn" id="connClaude"></div></div>
+    <div class="top"><img class="hicon" src="/icons/blobs/blob-19.png" alt=""><div style="flex:1"><h2>Connections</h2><p>The AI tools and services Home Base uses. Everything signs in with your own accounts on this PC.</p></div></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(360px,1fr))"><div class="card conn" id="connClaude"></div><div class="card conn" id="connCodex"></div><div class="card conn" id="connPhone"></div><div class="card conn" id="connGit"></div></div>
   </section>
   <!-- VERSIONS -->
   <section class="view" id="versions">
@@ -761,12 +773,12 @@ async function loadChats() {
 function blankChat() {
   current = null; $("#chatTitle").value = ""; fillProjSelect($("#projIn"), PROJECTS.find(p => p.folderOk)?.id || ""); $("#modeIn").value = "acceptEdits"; $("#modelIn").value = "";
   $("#msgs").innerHTML = `<div class="empty" style="margin:auto;max-width:520px"><img src="/icons/blobs/blob-03.png" alt="">Pick a project above, then tell Claude what to do. With <b>Edit files</b> it changes your project's files directly. Pick <b>Full access</b> if it also needs to run commands.</div>`;
-  $("#filesBar").hidden = true; renderAgentPick(); setStyle(STYLE, false);
+  $("#filesBar").hidden = true; renderAgentPick(); setStyle(STYLE, false); paintEngine($("#engineIn").value);
 }
 async function openChat(id) { current = await api("/api/chats/" + id); fillBar(); renderMsgs(); loadChats(); }
 function fillBar() {
   $("#chatTitle").value = current.title === "New chat" ? "" : current.title;
-  fillProjSelect($("#projIn"), current.projectId); $("#modeIn").value = current.mode || "acceptEdits"; $("#modelIn").value = current.model || ""; setStyle(current.style || "code", false);
+  fillProjSelect($("#projIn"), current.projectId); $("#modeIn").value = current.mode || "acceptEdits"; $("#modelIn").value = current.model || ""; setStyle(current.style || "code", false); paintEngine(current.engine || "claude");
   setBusy(!!current.busy);
 }
 function renderMsgs() {
@@ -793,7 +805,7 @@ function addMsg(role, text, tools = [], filesIn = []) {
   const box = $("#msgs"); box.querySelector(".note:only-child,.empty")?.remove(); box.append(d); box.scrollTop = box.scrollHeight; return d;
 }
 async function newChat(o = {}) {
-  current = await api("/api/chats", { method: "POST", body: JSON.stringify({ engine: "claude", style: o.style || STYLE, title: o.title, projectId: o.projectId ?? $("#projIn").value, mode: o.mode || $("#modeIn").value || "acceptEdits", model: o.model ?? $("#modelIn").value }) });
+  current = await api("/api/chats", { method: "POST", body: JSON.stringify({ engine: o.engine || $("#engineIn").value || "claude", style: o.style || STYLE, title: o.title, projectId: o.projectId ?? $("#projIn").value, mode: o.mode || $("#modeIn").value || "acceptEdits", model: o.model ?? $("#modelIn").value }) });
   fillBar(); renderMsgs(); loadChats(); return current;
 }
 const patch = b => current && api("/api/chats/" + current.id, { method: "PATCH", body: JSON.stringify(b) }).then(c => { current = c; loadChats(); });
@@ -801,6 +813,12 @@ $("#newChat").onclick = blankChat;
 $("#projIn").onchange = () => { if (current) patch({ projectId: $("#projIn").value }).then(renderMsgs); };
 $("#modeIn").onchange = () => patch({ mode: $("#modeIn").value });
 $("#modelIn").onchange = () => patch({ model: $("#modelIn").value });
+function paintEngine(e) {
+  const cx = e === "codex"; $("#engineIn").value = cx ? "codex" : "claude"; $("#modelIn").disabled = cx; if (cx) $("#modelIn").value = "";
+  $("#modelIn").title = cx ? "Codex picks its own model" : "";
+  if (!$("#sendIn").matches(":focus")) $("#sendIn").placeholder = (cx ? "Message ChatGPT Codex…" : STYLE === "cowork" ? "Ask for help with anything: writing, planning, research, files…" : "Message Claude Code…") + " (Enter to send, Shift+Enter for a new line)";
+}
+$("#engineIn").onchange = () => { paintEngine($("#engineIn").value); patch({ engine: $("#engineIn").value }); };
 $("#chatTitle").onchange = () => patch({ title: $("#chatTitle").value.trim() || "New chat" });
 $("#delChat").onclick = async () => { if (!current || !confirm("Delete this chat?")) return; await api("/api/chats/" + current.id, { method: "DELETE" }); blankChat(); loadChats(); };
 $("#stopBtn").onclick = () => current && api(`/api/chats/${current.id}/stop`, { method: "POST" });
@@ -902,6 +920,27 @@ $("#msgs").addEventListener("click", e => {
 });
 let searchT; $("#chatSearch").oninput = () => { clearTimeout(searchT); searchT = setTimeout(loadChats, 250); };
 // your name (shown on the Overview and in the corner)
+// ----- live activity: which model/agent is working right now, and on what -----
+let LIVE_FAM = new Set();
+const FAM_NAME = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable", codex: "ChatGPT Codex" };
+function agoText(t) { const s = Math.max(0, (Date.now() - new Date(t)) / 1000); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; }
+function liveRow(x) {
+  const team = (typeof AGENTS !== "undefined" ? AGENTS : []).find(a => String(a.model || "").toLowerCase() === x.family);
+  const who = x.subagent ? (x.agentType ? `Helper agent “${x.agentType}”` : "Helper agent") : team ? team.title : (FAM_NAME[x.family] || x.model || "Claude");
+  const what = x.live ? (x.doing || "Thinking…") : "Finished " + agoText(x.last);
+  return `<div class="liverow ${x.live ? "on" : ""}"><span class="dot"></span><div style="flex:1;min-width:0"><div><span class="who">${esc(who)}</span> <span class="muted">${x.project ? "on " + esc(x.project) : ""}</span></div><div class="what">${esc(what)}</div></div><span class="fam ${esc(x.family)}" title="${esc(x.model)}">${esc(FAM_NAME[x.family] || x.model)}</span></div>`;
+}
+async function loadLive() {
+  const d = await api("/api/activity").catch(() => null); if (!d) return;
+  const items = d.items || [], live = items.filter(x => x.live);
+  LIVE_FAM = new Set(live.map(x => x.family));
+  const empty = `<p class="muted" style="margin:0">Nothing is running right now. When Claude works anywhere on this PC (here, the terminal, or the desktop app's Code tab), you'll see it here.</p>`;
+  $("#liveOv").innerHTML = items.slice(0, 4).map(liveRow).join("") || empty;
+  $("#liveAg").innerHTML = items.slice(0, 10).map(liveRow).join("") || empty;
+  $("#liveN").textContent = live.length ? `· ${live.length} working` : "";
+  if (typeof AGENTS !== "undefined" && AGENTS) AGENTS.forEach((a, i) => paintAgentStatus(a, i));
+}
+
 async function loadMe() {
   const st = await api("/api/settings").catch(() => ({ name: "" }));
   $("#meName").textContent = st.name || "You"; $("#meAv").textContent = st.name ? st.name[0].toUpperCase() : "🙂"; greet(st.name);
@@ -950,13 +989,14 @@ async function loadAgents() {
 }
 function paintAgentStatus(a, i) {
   const st = $(`[data-st="${i}"]`), last = $(`[data-last="${i}"]`), stop = $(`[data-job="${i}"] [data-stopjob]`); if (!st) return;
-  st.className = "astat" + (a.busy ? " work" : ""); st.textContent = a.busy ? "Working" : "Idle";
+  const lv = a.busy || LIVE_FAM.has(String(a.model || "").toLowerCase());
+  st.className = "astat" + (lv ? " work" : ""); st.textContent = lv ? "Working" : "Idle";
   if (stop) stop.hidden = !a.busy;
   const j = a.lastJob;
   last.hidden = !j;
   if (j) last.innerHTML = `<div><b>${a.busy ? "Working on" : "Last job"}:</b> ${esc(j.title.replace(/^[^:]+: /, ""))} <span class="muted">· ${esc(new Date(j.updated).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span></div>${!a.busy && j.result ? `<div class="res">${esc(j.result)}</div>` : ""}<button class="link" type="button" data-openjob="${esc(j.chatId)}" style="align-self:flex-start">Open the full chat</button>`;
   last.querySelector("[data-openjob]")?.addEventListener("click", e => { show("chat"); openChat(e.target.dataset.openjob); });
-  const mini = $(`#miniAgents [data-mst="${i}"]`); if (mini) { mini.className = "astat" + (a.busy ? " work" : ""); mini.textContent = a.busy ? "Working" : "Idle"; }
+  const mini = $(`#miniAgents [data-mst="${i}"]`); if (mini) { mini.className = "astat" + (lv ? " work" : ""); mini.textContent = lv ? "Working" : "Idle"; }
 }
 function openAgent(a) {
   $("#dlgAva").outerHTML = avatar(a, "big", 'id="dlgAva"');
@@ -1006,10 +1046,23 @@ async function restartApp() { await api("/api/versions/restart", { method: "POST
 function waitAndReload() { document.body.style.opacity = ".5"; setTimeout(function poll() { fetch("/manifest.webmanifest", { cache: "no-store" }).then(r => r.ok ? location.reload() : setTimeout(poll, 700)).catch(() => setTimeout(poll, 700)); }, 2000); }
 
 async function loadConnections() {
-  const d = await api("/api/connections"); const c = d.claude;
-  $("#connClaude").innerHTML = `<div class="h"><div class="logo" style="background:#d9775722;color:#c2410c">C</div><div style="flex:1"><h3>Claude Code</h3><span class="muted">${c.installed ? esc(c.version) : "Not found on this PC"}</span></div><span class="badge ${c.installed ? "ok" : "off"}">${c.installed ? "Connected" : "Not set up"}</span></div>
+  ["#connClaude", "#connCodex", "#connPhone", "#connGit"].forEach(k => { if (!$(k).innerHTML.trim()) $(k).innerHTML = `<p class="muted" style="margin:0">Checking…</p>`; });
+  const d = await api("/api/connections"); const c = d.claude, x = d.codex || {}, t = d.tailscale || {}, g = d.github || {};
+  const badge = (ok, on, off) => `<span class="badge ${ok ? "ok" : "off"}">${ok ? on : off}</span>`;
+  $("#connClaude").innerHTML = `<div class="h"><div class="logo" style="background:#d9775722;color:#c2410c">C</div><div style="flex:1"><h3>Claude Code</h3><span class="muted">${c.installed ? esc(c.version) : "Not found on this PC"}</span></div>${badge(c.installed, "Connected", "Not set up")}</div>
     <p class="muted" style="margin:0">${c.installed ? "Chats run your own Claude Code with your own login. Each message counts toward your Claude plan." : "Install Claude Code, then open a terminal, type <code>claude</code> and sign in."}</p>
     ${c.mcp.length ? `<div><b style="font-size:13px">Claude Code's own connections</b><ul>${c.mcp.map(m => `<li>${esc(m.name)} <span class="muted">(${esc(m.type)})</span></li>`).join("")}</ul></div>` : ""}`;
+  const cxOk = x.installed && x.signedIn;
+  $("#connCodex").innerHTML = `<div class="h"><div class="logo" style="background:#10a37f22;color:#0f766e">G</div><div style="flex:1"><h3>ChatGPT Codex</h3><span class="muted">${x.installed ? esc(x.version) + (x.how ? " · " + esc(x.how) : "") : "Not installed yet"}</span></div>${badge(cxOk, "Connected", x.installed ? "Not signed in" : "Not set up")}</div>
+    <p class="muted" style="margin:0">${cxOk ? "In Chat, switch <b>AI</b> to <b>ChatGPT Codex</b>. It uses your own ChatGPT plan, so no API key is needed." : "Uses your ChatGPT account (Codex is included with ChatGPT plans, Free included). Press Set up: a window opens, installs Codex if needed, and your browser asks you to sign in with ChatGPT."}</p>
+    <div class="row wrap">${cxOk ? "" : `<button class="btn" id="cxSetup">Set up Codex</button>`}<button class="btn ghost" id="cxCheck">Check again</button></div>`;
+  $("#cxSetup")?.addEventListener("click", async e => { e.target.disabled = true; try { await api("/api/connections/codex/setup", { method: "POST" }); e.target.textContent = "Window opened on your PC"; } catch (err) { e.target.textContent = "Couldn't open it"; } });
+  $("#cxCheck").onclick = () => { $("#connCodex").style.opacity = .6; loadConnections().finally(() => $("#connCodex").style.opacity = 1); };
+  $("#connPhone").innerHTML = `<div class="h"><div class="logo" style="background:#1e293b22;color:#1e293b">T</div><div style="flex:1"><h3>Phone access (Tailscale)</h3><span class="muted">${t.on ? esc(t.names.join(", ")) : "Not found"}</span></div>${badge(t.on, "On", "Off")}</div>
+    <p class="muted" style="margin:0">${t.on ? "Open the address above on your phone. Only devices signed in to your own Tailscale account can reach it." : "Install Tailscale on this PC and your phone, then run turn-on-phone-access.bat once."}</p>`;
+  $("#connGit").innerHTML = `<div class="h"><div class="logo" style="background:#11182722;color:#111827">⟳</div><div style="flex:1"><h3>Updates (GitHub)</h3><span class="muted">${g.managed ? esc(g.repo || "No repo set") : "Only in HomeBase.exe"}</span></div>${badge(g.managed && g.repo, g.auto ? "Auto-update on" : "Connected", "Off")}</div>
+    <p class="muted" style="margin:0">New versions download from GitHub. <button class="link" data-goto="versions">Open Versions</button></p>`;
+  $$("#connGit [data-goto]").forEach(b => b.onclick = () => show(b.dataset.goto));
 }
 
 // ----- usage limit -----
@@ -1107,7 +1160,7 @@ setInterval(() => { if ($("#chat").classList.contains("on") || $("#overview").cl
 
 (async () => {
   ICONS = await api("/api/icons").catch(() => []);
-  loadVersions(); setInterval(loadVersions, 10 * 60e3); loadMe();
+  loadVersions(); setInterval(loadVersions, 10 * 60e3); loadMe(); loadLive(); setInterval(() => document.hidden || loadLive(), 5000);
   await loadProjects(); await loadAgents();
   loadTasks(); loadChats(); loadUsage(); loadFilesToday(); blankChat();
 })();

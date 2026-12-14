@@ -39,11 +39,11 @@ To build by hand instead, run `npm install` and then `npm run build`. The output
 > The repo should be **public** for updates to work without a password. Never commit the `data/` folder: it holds your personal tasks and chats, and `.gitignore` already leaves it out.
 
 ## Pages
-- **Overview:** today's tasks with a progress bar, a quick "ask" box, and your agents at a glance.
-- **Chat:** chat with **Claude Code** (works on your project files, uses your Claude plan). Set the project folder and choose Read only, Can edit files, or Plan only.
-- **Agents:** every subagent in `~/.claude/agents` and skill in `~/.claude/skills`. Click one to see its model, tools and full instructions.
+- **Overview:** "Working right now" (live), today's tasks, a quick "ask" box, and your agents at a glance.
+- **Chat:** chat with **Claude Code** or **ChatGPT Codex** (pick under *AI*). Code or Cowork style, attachments, search, copy, try again and edit.
+- **Agents:** your agent team, plus a live list of which model (Opus, Sonnet, Haiku, Codex) is working on which project. It reads the logs Claude Code and Codex already keep on this PC (`~/.claude/projects`, `~/.codex/sessions`), so it also sees sessions started in a terminal or the desktop app's Code tab. It shows model, project, time and tool names only, never your messages. Regular claude.ai chats aren't stored on your PC, so they can't appear.
 - **Projects:** edit `data/projects.json`. Add a `"folder"` path so "Work on it with Claude" opens in the right place.
-- **Connections:** Claude Code status (plus its own connectors).
+- **Connections:** Claude Code, ChatGPT Codex (signs in with your ChatGPT account, no API key), phone access and updates.
 
 ## Safety
 - Home Base only listens on `localhost`, so nobody on the internet or your Wi-Fi can open it.
